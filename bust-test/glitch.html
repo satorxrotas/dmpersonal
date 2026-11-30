@@ -2385,7 +2385,7 @@
           if (!anchors.length || now > nextRoll + 2000) pickAnchors();
           phase = force > 0 ? 'burst' : 'quiet'; env = force;
           if (now >= nextRoll) { nextRoll = now + 90; U.seed.value = R() * 97; U.cut.value = .3 + R() * .5; }
-          U.amt.value = force; U.ascii.value = Q.has('gxascii') ? 1 : 0; U.thermal.value = Q.has('gxheat') ? .85 : 0;
+          U.amt.value = force; U.ascii.value = 0; U.thermal.value = Q.has('gxheat') ? .85 : 0;
           return force;
         }
         if (now >= until) {
@@ -2405,7 +2405,7 @@
             nextRoll = now + 38 + R() * 77;
             U.seed.value = R() * 97; U.cut.value = .25 + R() * .55;
             flick = R() < .3 ? 0 : .3 + .7 * R();   // ~1 in 3 beats drop out entirely, so it stutters on and off
-            if (R() < .06 * peak) ascUntil = now + 140 + R() * 260;
+            // (ASCII flash removed)
             if (R() < .07 * peak) thUntil = now + 160 + R() * 360;
           }
           env = e * peak;
