@@ -2181,7 +2181,7 @@
       const demo = Q.has('gx');                 // ?gx → short gaps, for testing
       const force = Q.has('gxamt') ? +Q.get('gxamt') : null;   // ?gxamt=0.8 → hold one level (screenshots)
       const R = Math.random;
-      let phase = 'quiet', start = 0, dur = 0, until = Q.has('gxquiet') ? Infinity : performance.now() + (demo ? 600 : 1900 + R() * 1900);   // ?gxquiet → no random bursts (hover/touch only)
+      let phase = 'quiet', start = 0, dur = 0, until = Q.has('gxquiet') ? Infinity : performance.now() + (demo ? 600 : 3000 + R() * 3000);   // ?gxquiet → no random bursts (hover/touch only)
       let peak = 1, flick = 1, nextRoll = 0, ascUntil = 0, thUntil = 0, microUntil = 0, env = 0, hudEnd = 0;
 
       // HUD layer: plain 2D canvas over everything, never takes a click
@@ -2351,22 +2351,31 @@
           if (now >= F.pickAt) { F.pickAt = now + 90; const h = pick({ clientX: F.x, clientY: F.y }, cardMeshes()); F.card = h ? h.object.userData.card : null; }
           card = F.card; target = .85;
         }
-        F.env += (target - F.env) * (target > F.env ? .25 : .12);   // blooms in quickly, eases out
-        if (F.env < .005) F.env = 0;
         // which tag rides along with the pointer
         const key = card ? 'c' + card.img : (target > 0 ? (bust ? 'bust' : 'drag') : null);
+        // hover / drag only *trigger* a short hit — they don't hold the glitch on. A new target (onto the
+        // bust, onto another photo, starting a drag) fires one pulse, then a cool-down; a long drag gets the
+        // odd extra pulse.
+        const want = target; target = 0;
+        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 2500 + R() * 2000; F.lvl = want; };
+        if (key && key !== F.trig && now >= (F.cool || 0)) fire();
+        else if (key && G.drag && now >= (F.cool || 0) && R() < .015) fire();
+        F.trig = key;
+        if (now < (F.pulse || 0)) target = F.lvl;
+        F.env += (target - F.env) * (target > F.env ? .3 : .14);   // blooms in quickly, eases out
+        if (F.env < .005) F.env = 0;
         if (key && key !== F.key) {
           const touch = F.type === 'touch';
           focusA = card ? { mesh: card.mesh, name: capOf(card), code: codeOf(card) } : { screen: { x: F.x, y: F.y }, name: tag(BODY) };
           Object.assign(focusA, { box: card ? 50 : 36, lx: (F.x > innerWidth * .6 ? -1 : 1) * (touch ? 24 : 18), ly: touch ? -64 : -30 });
         }
         if (key) F.key = key; else if (F.env === 0) { F.key = null; focusA = null; }
-        if (focusA && focusA.screen && target > 0) { focusA.screen.x = F.x; focusA.screen.y = F.y; }
+        if (focusA && focusA.screen && want > 0) { focusA.screen.x = F.x; focusA.screen.y = F.y; }
         // feed the shader
         const r = canvas.getBoundingClientRect(), d = U.dpr.value;
         U.focus.value.set((F.x - r.left) * d, (r.bottom - F.y) * d);
         U.fRad.value = (bust ? 180 : 1e5) * d;   // over the bust: a patch round the cursor; card hover / dragging: the whole bust
-        if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
+        if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = R() < .25 ? 0 : .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
         U.fAmt.value = F.env * (F.flick || 1);
       }
 
@@ -2381,11 +2390,11 @@
         }
         if (now >= until) {
           if (phase === 'quiet') {
-            phase = 'burst'; start = now; dur = 900 + R() * 2600; until = now + dur; peak = .55 + R() * .45;
+            phase = 'burst'; start = now; dur = 700 + R() * 1600; until = now + dur; peak = .55 + R() * .45;
             pickAnchors();
           } else {
             phase = 'quiet'; hudEnd = now + 220;
-            until = now + (demo ? 1500 + R() * 1500 : 3850 + R() * 6150);   // the quiet stretch (~30% shorter than v1)
+            until = now + (demo ? 1500 + R() * 1500 : 7000 + R() * 9000);   // the quiet stretch: 7–16 s
           }
         }
         if (phase === 'burst') {
@@ -2395,7 +2404,7 @@
           if (now >= nextRoll) {                                       // re-roll ~12x a second so it stutters
             nextRoll = now + 38 + R() * 77;
             U.seed.value = R() * 97; U.cut.value = .25 + R() * .55;
-            flick = .3 + .7 * R();
+            flick = R() < .3 ? 0 : .3 + .7 * R();   // ~1 in 3 beats drop out entirely, so it stutters on and off
             if (R() < .06 * peak) ascUntil = now + 140 + R() * 260;
             if (R() < .07 * peak) thUntil = now + 160 + R() * 360;
           }
@@ -2403,7 +2412,7 @@
           U.amt.value = env * flick;
         } else {
           // almost nothing: very rarely a split-second flicker
-          if (now > microUntil + 400 && R() < .00325) microUntil = now + 50 + R() * 90;
+          if (now > microUntil + 400 && R() < .0012) microUntil = now + 50 + R() * 90;
           env = 0;
           U.amt.value = now < microUntil ? .14 : 0;
         }
@@ -2412,7 +2421,7 @@
         return Math.max(U.amt.value, U.ascii.value, U.thermal.value, U.fAmt.value);
       }
       function hide() { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } }
-      return { update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
+      return { level: () => Math.max(U.amt.value, U.fAmt.value, U.ascii.value, U.thermal.value), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
     })();
     window.__gx = GX;
     { const r = rtC; GX.resize(r.width, r.height, Math.min(devicePixelRatio, 2)); }
