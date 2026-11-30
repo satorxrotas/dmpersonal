@@ -1347,7 +1347,8 @@
     const rtOpts = { type: THREE.HalfFloatType, samples: 4 };
     const rtA = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     const rtB = new THREE.WebGLRenderTarget(1, 1, rtOpts);
-    const rtC = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });   // glitch test: finished frame before the glitch pass
+    const rtC = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
+    const rtM = new THREE.WebGLRenderTarget(1, 1);   // glitch test: where the bust is on screen (the ring stays untouched)   // glitch test: finished frame before the glitch pass
     const post = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
@@ -1536,6 +1537,7 @@
       rtA.setSize(Math.round(w * dpr), Math.round(h * dpr));
       rtB.setSize(Math.round(w * dpr), Math.round(h * dpr));
       rtC.setSize(Math.round(w * dpr), Math.round(h * dpr));
+      rtM.setSize(Math.round(w * dpr / 2), Math.round(h * dpr / 2));
       if (window.__gx) window.__gx.resize(w * dpr, h * dpr, dpr);
       post.material.uniforms.res.value.set(w * dpr, h * dpr);
       post.material.uniforms.dpr.value = dpr;
@@ -2082,13 +2084,13 @@
     const gxMat = new THREE.ShaderMaterial({
       blending: THREE.NoBlending, depthTest: false, depthWrite: false,
       uniforms: {
-        tex: { value: rtC.texture }, amt: { value: 0 }, seed: { value: 0 }, dpr: { value: 1 },
+        tex: { value: rtC.texture }, mask: { value: rtM.texture }, amt: { value: 0 }, seed: { value: 0 }, dpr: { value: 1 },
         ascii: { value: 0 }, thermal: { value: 0 }, cut: { value: .5 }, res: { value: new THREE.Vector2(1, 1) },
         focus: { value: new THREE.Vector2(-9999, -9999) }, fAmt: { value: 0 }, fRad: { value: 1 }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `
-        uniform sampler2D tex; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad; uniform vec2 res, focus; varying vec2 vUv;
+        uniform sampler2D tex, mask; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad; uniform vec2 res, focus; varying vec2 vUv;
         float h(vec2 q, float s){ return fract(sin(dot(q, vec2(127.1, 311.7)) + s * 43.17) * 43758.5453); }
         vec4 S(vec2 u){ return (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0.) : texture2D(tex, u); }
         float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
@@ -2119,6 +2121,12 @@
           float ca = (.0035 + tear * .008) * a;
           vec4 cr = S(uv + vec2(ca, 0.)), cg = S(uv), cb = S(uv - vec2(ca * .7, 0.));
           vec4 c = vec4(cr.r, cg.g, cb.b, max(cg.a, max(cr.a, cb.a)));
+          // bust only: glitch where the bust is, and where torn bust slices land; everywhere else stays clean
+          float M = texture2D(mask, uv).r, R6 = 6. * dpr;
+          float M0 = max(texture2D(mask, vUv).r, max(max(texture2D(mask, vUv + vec2(R6, 0.) / res).r, texture2D(mask, vUv - vec2(R6, 0.) / res).r),
+                                                   max(texture2D(mask, vUv + vec2(0., R6) / res).r, texture2D(mask, vUv - vec2(0., R6) / res).r)));
+          // the few-pixel spill past the silhouette (for the glow) only lands on empty background, never on a card
+          float W = max(M, max(texture2D(mask, vUv).r, M0 * (1. - texture2D(tex, vUv).a)));
 
           // neon bands across the content
           float nb = h(vec2(row, 5.), seed);
@@ -2147,20 +2155,24 @@
           // ASCII flash: the picture rebuilt from little glyphs
           if (ascii > 0.) {
             float cs = 7. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
-            vec4 s = S((cc + .5) * cs / res);
+            vec4 s = S((cc + .5) * cs / res) * texture2D(mask, (cc + .5) * cs / res).r;
             float l = clamp(lum(s.rgb) * 1.6, 0., 1.);
             vec2 gp = floor(f * vec2(5., 7.));
             float gid = floor(l * 5.) + floor(h(cc, 1.) * 4.) * 7.;
             float on = step(1. - (.25 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.08, l);
-            c = mix(c, vec4(vec3(.88) * on, on), ascii);
+            float cm = texture2D(mask, (cc + .5) * cs / res).r;
+            c = mix(c, vec4(vec3(.88) * on, on), ascii * cm);
+            W = max(W, ascii * cm);
           }
           // faint scanlines while it's busy
           c.rgb *= 1. - .1 * a * step(.5, fract(px.y / (2. * dpr)));
+          c = mix(texture2D(tex, vUv), c, W);
           gl_FragColor = c;
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
     });
+    const gxOcc = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), gxWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
     const gxQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gxMat); gxQuad.frustumCulled = false;
     const gxScene = new THREE.Scene(); gxScene.add(gxQuad);
 
@@ -2353,7 +2365,7 @@
         // feed the shader
         const r = canvas.getBoundingClientRect(), d = U.dpr.value;
         U.focus.value.set((F.x - r.left) * d, (r.bottom - F.y) * d);
-        U.fRad.value = (F.type === 'touch' ? 140 : 180) * d;
+        U.fRad.value = (bust ? 180 : 1e5) * d;   // over the bust: a patch round the cursor; card hover / dragging: the whole bust
         if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
         U.fAmt.value = F.env * (F.flick || 1);
       }
@@ -2450,6 +2462,13 @@
       }
       const gxOn = GX.update(now) > 0.001;
       if (gxOn) {
+        // bust mask: ring cards write depth only (so they still hide the bust when in front), then the bust in white
+        const vis = G.group.visible;
+        renderer.setRenderTarget(rtM); renderer.setClearColor(0x000000, 0); renderer.clear();
+        scene.overrideMaterial = gxOcc; pivot.visible = false; renderer.render(scene, camera);
+        renderer.autoClear = false;
+        scene.overrideMaterial = gxWhite; pivot.visible = true; G.group.visible = false; renderer.render(scene, camera);
+        renderer.autoClear = true; scene.overrideMaterial = null; G.group.visible = vis;
         renderer.setRenderTarget(rtC);
         renderer.setClearColor(0x000000, 0);
         renderer.clear();
