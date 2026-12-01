@@ -2258,7 +2258,7 @@
       // hard cuts between looks (weights), and the bust snapping to a new pose on every cut
       const LOOKS = [[0, .17], [1, .18], [2, .16], [3, .2], [4, .14], [5, .08], [-1, .07]];   // -1 = a clean beat
       const TINTS = [[.05, .6, 1], [1, .06, .05], [.1, 1, .16]];                              // cyan, red, green
-      let cutMode = -1, shortNext = false, boxes = [];
+      let cutMode = -1, shortNext = false, instant = false, firstHard = false, boxes = [];
       const pickLook = () => { let r = R(); for (const [m, w] of LOOKS) { if ((r -= w) <= 0) return m; } return 1; };
       const J = { ry: 0, rx: 0, rz: 0, x: 0, y: 0, s: 1 }, SV = { r: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3() };
       let jerkOn = false, bustH = 1;
@@ -2292,6 +2292,7 @@
       }
       function cut(now) {          // one beat: new look, new pose, new boxes
         cutMode = pickLook();
+        if (firstHard) { while (cutMode < 1) cutMode = pickLook(); firstHard = false; }   // a hover hit opens on a strong look
         U.seed.value = R() * 97;
         const t = TINTS[Math.floor(R() * TINTS.length)]; U.tint.value.set(t[0], t[1], t[2]);
         if (cutMode === -1) rest(); else snap(cutMode === 0 ? .6 : 1);
@@ -2463,7 +2464,7 @@
       // ---- hover (desktop) / drag (touch): glitch where the pointer is
       const F = { x: -1, y: -1, type: 'mouse', ui: false, env: 0, roll: 0, key: null, pickAt: 0, card: null, onBust: false };
       let focusA = null;
-      const track = (e) => { F.x = e.clientX; F.y = e.clientY; F.type = e.pointerType || 'mouse'; F.ui = !!(e.target.closest && e.target.closest('a, button, input, textarea, .lightbox, .gv, .about, .contact')); };
+      const track = (e) => { F.mv = performance.now(); F.x = e.clientX; F.y = e.clientY; F.type = e.pointerType || 'mouse'; F.ui = !!(e.target.closest && e.target.closest('a, button, input, textarea, .lightbox, .gv, .about, .contact')); };
       addEventListener('pointermove', track, { passive: true });
       addEventListener('pointerdown', track, { passive: true });
       document.documentElement.addEventListener('pointerleave', () => { F.x = F.y = -1; });
@@ -2485,7 +2486,7 @@
         const lb = document.body.classList.contains('lb-open'), live = F.x >= 0 && !lb && !F.ui && force === null;
         if (live && F.type !== 'touch') {           // desktop: hovering a photo, the bust, or dragging the ring
           card = G.hover || null;
-          if (!card && now >= F.pickAt) { F.pickAt = now + 90; F.onBust = overBust(F.x, F.y); }
+          if (!card && now >= F.pickAt) { F.pickAt = now + 30; F.onBust = overBust(F.x, F.y); }
           bust = !card && F.onBust;
           if (card || bust || G.drag) target = card ? .8 : G.drag ? .75 : .65;
         } else if (live && G.drag) {                // phones: dragging the carousel glitches under the finger
@@ -2498,10 +2499,13 @@
         // bust, onto another photo, starting a drag) fires one pulse, then a cool-down; a long drag gets the
         // odd extra pulse.
         const want = target; target = 0;
-        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 2500 + R() * 2000; F.lvl = want;
-          if (phase === 'quiet' && force === null) { shortNext = true; until = now; } };   // a short burst of cuts on the bust
+        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 1100 + R() * 700; F.lvl = want;
+          if (force !== null) return;
+          if (phase === 'quiet') { shortNext = true; until = now; }      // a short burst of cuts on the bust, starting this frame
+          else until = Math.max(until, now + 500); };                     // already mid-burst: keep it going
         if (key && key !== F.trig && now >= (F.cool || 0)) fire();
         else if (key && G.drag && now >= (F.cool || 0) && R() < .015) fire();
+        else if (key === 'bust' && now - (F.mv || 0) < 120 && now >= (F.cool || 0) && R() < .08) fire();   // moving around on the bust re-fires it
         F.trig = key;
         if (now < (F.pulse || 0)) target = F.lvl;
         F.env += (target - F.env) * (target > F.env ? .3 : .14);   // blooms in quickly, eases out
@@ -2535,7 +2539,7 @@
         if (now >= until) {
           if (phase === 'quiet') {
             phase = 'burst'; start = now; dur = shortNext ? 450 + R() * 450 : 800 + R() * 1500; until = now + dur; peak = .7 + R() * .3;
-            shortNext = false; nextRoll = 0;
+            instant = firstHard = shortNext; shortNext = false; nextRoll = 0;
             pickAnchors();
           } else {
             phase = 'quiet'; hudEnd = now + 220; cutMode = -1; boxes = []; rest(); U.mode.value = 0;
@@ -2544,7 +2548,7 @@
         }
         if (phase === 'burst') {
           const x = (now - start) / dur;
-          let e = Math.min(1, x / .2) * Math.min(1, (1 - x) / .3);   // bloom in, hang, fall away
+          let e = Math.min(1, x / (instant ? .01 : .2)) * Math.min(1, (1 - x) / .3);   // bloom in (hover: at once), hang, fall away
           e = e * e * (3 - 2 * e);
           if (now >= nextRoll) {                                       // a hard cut every 90–240 ms
             nextRoll = now + 90 + R() * 150;
@@ -2565,7 +2569,7 @@
         return Math.max(U.amt.value, U.fAmt.value, U.mode.value > 0 ? 1 : 0);
       }
       function hide() { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } }
-      return { jerk, level: () => Math.max(U.amt.value, U.fAmt.value, U.ascii.value, U.thermal.value), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
+      return { dbg: () => ({ F: { ...F }, phase, until, cutMode, overBust: overBust(F.x, F.y), rect: bustRect(), lb: document.body.classList.contains('lb-open') }), jerk, level: () => Math.max(U.amt.value, U.fAmt.value, U.mode.value > 0 ? 1 : 0), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
     })();
     window.__gx = GX;
     { const r = rtC; GX.resize(r.width, r.height, Math.min(devicePixelRatio, 2)); }
