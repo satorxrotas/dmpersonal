@@ -2086,37 +2086,88 @@
       uniforms: {
         tex: { value: rtC.texture }, mask: { value: rtM.texture }, amt: { value: 0 }, seed: { value: 0 }, dpr: { value: 1 },
         ascii: { value: 0 }, thermal: { value: 0 }, cut: { value: .5 }, res: { value: new THREE.Vector2(1, 1) },
-        ink: { value: new THREE.Color(.9, .9, .9) }, inv: { value: 0 }, ring: { value: new URLSearchParams(location.search).has('gxring') ? 1 : 0 },
         focus: { value: new THREE.Vector2(-9999, -9999) }, fAmt: { value: 0 }, fRad: { value: 1 }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `
-        // "Squares + numbers": no displacement — during a burst, cells of the bust turn into a grid of
-        // little character glyphs (density follows the brightness underneath), dissolving in and out cell by cell.
-        uniform sampler2D tex, mask; uniform float amt, seed, dpr, fAmt, fRad, inv, ring; uniform vec2 res, focus; uniform vec3 ink; varying vec2 vUv;
+        uniform sampler2D tex, mask; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad; uniform vec2 res, focus; varying vec2 vUv;
         float h(vec2 q, float s){ return fract(sin(dot(q, vec2(127.1, 311.7)) + s * 43.17) * 43758.5453); }
+        vec4 S(vec2 u){ return (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0.) : texture2D(tex, u); }
         float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+        vec3 heat(float l){
+          vec3 a = vec3(.22, .02, .55), b = vec3(.95, .1, .65), c = vec3(1., .55, .08), d = vec3(1., .97, .6);
+          return l < .33 ? mix(a, b, l / .33) : l < .66 ? mix(b, c, (l - .33) / .33) : mix(c, d, (l - .66) / .34);
+        }
         void main(){
-          vec4 o = texture2D(tex, vUv);
-          vec2 px = vUv * res;
-          float cs = 7. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
-          vec2 cuv = (cc + .5) * cs / res;
-          // bust only (unless ?gxring); a cell counts if any part of it touches the bust, so no sliver of edge is left over
-          vec2 hc = .5 * cs / res;
-          float m = max(ring, max(max(texture2D(mask, cuv).r, max(texture2D(mask, cuv + hc).r, texture2D(mask, cuv - hc).r)),
-                                  max(texture2D(mask, cuv + vec2(hc.x, -hc.y)).r, texture2D(mask, cuv + vec2(-hc.x, hc.y)).r)));
-          float fd = length(((cc + .5) * cs - focus) / vec2(1.6, 1.));
-          float a = max(amt, fAmt * (1. - smoothstep(fRad * .3, fRad, fd)));
-          float conv = step(h(cc, floor(seed)), a * 1.15) * m;         // which cells have turned
-          vec4 sc = texture2D(tex, cuv);
-          float l = clamp(lum(sc.rgb) / max(sc.a, 1e-3), 0., 1.) * step(.05, sc.a);
-          l = mix(clamp(l * 1.6, 0., 1.), (1. - l) * step(.05, sc.a), inv);   // light themes: dark ink, so density follows darkness
-          vec2 gp = floor(f * vec2(5., 7.));
-          float gid = floor(l * 5.) + floor(h(cc, 1.) * 4.) * 7.;
-          float on = step(1. - (.25 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.08, l);
-          // a turned cell shows only its glyph; the rest of the cell is see-through to the page behind
-          vec4 g = vec4(ink * on, on);
-          gl_FragColor = mix(o, g, conv);
+          vec2 px = vUv * res, uv = vUv;
+          // hover / touch: a patch of glitch around the pointer, wider than it is tall (like the tears)
+          float fd = length((px - focus) / vec2(2.4, 1.));
+          float a = max(amt, fAmt * (1. - smoothstep(fRad * .2, fRad, fd)));
+          // horizontal slices whose height changes with every re-roll
+          float bh = mix(3., 46., h(vec2(floor(seed), 9.), 3.)) * dpr;
+          float row = floor(px.y / bh);
+          float r1 = h(vec2(row, 1.), seed), r2 = h(vec2(row, 2.), seed), r3 = h(vec2(row, 3.), seed);
+          float tear = step(1. - a * .16, r1);
+          uv.x += tear * (r2 - .5) * .09 * a;
+          // a few rows smear one column of colour across (stretched streaks)
+          if (r3 > 1. - a * .025) uv.x = r2 + (uv.x - r2) * .06;
+          // the odd block knocked out of place
+          vec2 cell = floor(px / (vec2(110., 30.) * dpr));
+          if (h(cell, seed + 5.) > 1. - a * .04) uv += (vec2(h(cell, seed + 6.), h(cell, seed + 7.)) - .5) * vec2(.07, .02);
+          // chunky pixels in some rows
+          if (h(vec2(row, 4.), seed) > 1. - a * .06) { float bs = mix(4., 12., r2) * dpr; uv = (floor(uv * res / bs) + .5) * bs / res; }
+
+          // RGB split, stronger in torn rows
+          float ca = (.0035 + tear * .008) * a;
+          vec4 cr = S(uv + vec2(ca, 0.)), cg = S(uv), cb = S(uv - vec2(ca * .7, 0.));
+          vec4 c = vec4(cr.r, cg.g, cb.b, max(cg.a, max(cr.a, cb.a)));
+          // bust only: glitch where the bust is, and where torn bust slices land; everywhere else stays clean
+          float M = texture2D(mask, uv).r, R6 = 6. * dpr;
+          float M0 = max(texture2D(mask, vUv).r, max(max(texture2D(mask, vUv + vec2(R6, 0.) / res).r, texture2D(mask, vUv - vec2(R6, 0.) / res).r),
+                                                   max(texture2D(mask, vUv + vec2(0., R6) / res).r, texture2D(mask, vUv - vec2(0., R6) / res).r)));
+          // the few-pixel spill past the silhouette (for the glow) only lands on empty background, never on a card
+          float W = max(M, max(texture2D(mask, vUv).r, M0 * (1. - texture2D(tex, vUv).a)));
+
+          // neon bands across the content
+          float nb = h(vec2(row, 5.), seed);
+          if (nb > 1. - a * .035) {
+            float k = h(vec2(row, 6.), seed);
+            vec3 neon = k < .4 ? vec3(.2, 1., .35) : k < .75 ? vec3(1., .12, .85) : vec3(.15, .9, 1.);
+            float m = smoothstep(.05, .4, c.a);
+            c.rgb = mix(c.rgb, neon * (.55 + .7 * lum(c.rgb)) * c.a, .85 * m);
+          }
+          // heat-map flash, below a random cut
+          if (thermal > 0. && vUv.y < cut) c.rgb = mix(c.rgb, heat(clamp(lum(c.rgb) / max(c.a, 1e-3), 0., 1.)) * c.a, thermal);
+
+          // glow blooming off the bright parts
+          if (a > .01) {
+            vec3 g = vec3(0.); float R = (4. + 6. * a) * dpr;
+            for (int i = 0; i < 8; i++) {
+              float an = float(i) * .785 + seed;
+              g += S(uv + vec2(cos(an), sin(an)) * R / res).rgb;
+              g += S(uv + vec2(cos(an + .4), sin(an + .4)) * R * 2.2 / res).rgb * .6;
+            }
+            g /= 12.8;
+            c.rgb += g * .28 * a;
+            c.a = max(c.a, clamp(lum(g) * .28 * a, 0., 1.));
+          }
+
+          // ASCII flash: the picture rebuilt from little glyphs
+          if (ascii > 0.) {
+            float cs = 7. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
+            vec4 s = S((cc + .5) * cs / res) * texture2D(mask, (cc + .5) * cs / res).r;
+            float l = clamp(lum(s.rgb) * 1.6, 0., 1.);
+            vec2 gp = floor(f * vec2(5., 7.));
+            float gid = floor(l * 5.) + floor(h(cc, 1.) * 4.) * 7.;
+            float on = step(1. - (.25 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.08, l);
+            float cm = texture2D(mask, (cc + .5) * cs / res).r;
+            c = mix(c, vec4(vec3(.88) * on, on), ascii * cm);
+            W = max(W, ascii * cm);
+          }
+          // faint scanlines while it's busy
+          c.rgb *= 1. - .1 * a * step(.5, fract(px.y / (2. * dpr)));
+          c = mix(texture2D(tex, vUv), c, W);
+          gl_FragColor = c;
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -2324,7 +2375,7 @@
         const r = canvas.getBoundingClientRect(), d = U.dpr.value;
         U.focus.value.set((F.x - r.left) * d, (r.bottom - F.y) * d);
         U.fRad.value = (bust ? 180 : 1e5) * d;   // over the bust: a patch round the cursor; card hover / dragging: the whole bust
-        if (F.env > 0 && now >= F.roll) { F.roll = now + 80 + R() * 110; F.flick = R() < .15 ? 0 : .6 + .4 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
+        if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = R() < .25 ? 0 : .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
         U.fAmt.value = F.env * (F.flick || 1);
       }
 
@@ -2334,7 +2385,7 @@
           if (!anchors.length || now > nextRoll + 2000) pickAnchors();
           phase = force > 0 ? 'burst' : 'quiet'; env = force;
           if (now >= nextRoll) { nextRoll = now + 90; U.seed.value = R() * 97; U.cut.value = .3 + R() * .5; }
-          U.amt.value = force; U.ascii.value = 0; U.thermal.value = 0;
+          U.amt.value = force; U.ascii.value = 0; U.thermal.value = Q.has('gxheat') ? .85 : 0;
           return force;
         }
         if (now >= until) {
@@ -2351,9 +2402,11 @@
           let e = Math.min(1, x / .2) * Math.min(1, (1 - x) / .3);   // bloom in, hang, fall away
           e = e * e * (3 - 2 * e);
           if (now >= nextRoll) {                                       // re-roll ~12x a second so it stutters
-            nextRoll = now + 80 + R() * 110;                           // cells reshuffle ~7x a second
-            U.seed.value = R() * 97;
-            flick = R() < .2 ? 0 : .55 + .45 * R();   // the odd beat drops out, so it flickers on and off
+            nextRoll = now + 38 + R() * 77;
+            U.seed.value = R() * 97; U.cut.value = .25 + R() * .55;
+            flick = R() < .3 ? 0 : .3 + .7 * R();   // ~1 in 3 beats drop out entirely, so it stutters on and off
+            // (ASCII flash removed)
+            if (R() < .07 * peak) thUntil = now + 160 + R() * 360;
           }
           env = e * peak;
           U.amt.value = env * flick;
@@ -2364,9 +2417,7 @@
           U.amt.value = now < microUntil ? .14 : 0;
         }
         U.ascii.value = now < ascUntil ? 1 : 0;
-        U.thermal.value = 0;
-        { const cl = document.documentElement.classList, lt = cl.contains('light') || cl.contains('gold');
-          U.inv.value = lt ? 1 : 0; U.ink.value.setScalar(lt ? 0 : .9); }
+        U.thermal.value = now < thUntil ? .85 : 0;
         return Math.max(U.amt.value, U.ascii.value, U.thermal.value, U.fAmt.value);
       }
       function hide() { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } }
