@@ -2107,11 +2107,15 @@
       uniforms: {
         tex: { value: rtC.texture }, mask: { value: rtM.texture }, amt: { value: 0 }, seed: { value: 0 }, dpr: { value: 1 },
         ascii: { value: 0 }, thermal: { value: 0 }, cut: { value: .5 }, res: { value: new THREE.Vector2(1, 1) },
-        focus: { value: new THREE.Vector2(-9999, -9999) }, fAmt: { value: 0 }, fRad: { value: 1 }
+        focus: { value: new THREE.Vector2(-9999, -9999) }, fAmt: { value: 0 }, fRad: { value: 1 },
+        mode: { value: 0 }, tint: { value: new THREE.Vector3(.05, .6, 1) }, box: { value: new THREE.Vector4(0, 0, 1, 1) }
       },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
       fragmentShader: `
-        uniform sampler2D tex, mask; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad; uniform vec2 res, focus; varying vec2 vUv;
+        uniform sampler2D tex, mask; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad, mode; uniform vec2 res, focus; uniform vec3 tint; uniform vec4 box; varying vec2 vUv;
+        float bayer2(vec2 a){ a = floor(a); return fract(dot(a, vec2(.5, a.y * .75))); }
+        float bayer4(vec2 a){ return bayer2(.5 * a) * .25 + bayer2(a); }
+        float ML(vec2 u){ vec4 t = texture2D(tex, u); return dot(t.rgb, vec3(.299, .587, .114)) * texture2D(mask, u).r; }
         float h(vec2 q, float s){ return fract(sin(dot(q, vec2(127.1, 311.7)) + s * 43.17) * 43758.5453); }
         vec4 S(vec2 u){ return (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0.) : texture2D(tex, u); }
         float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
@@ -2120,6 +2124,52 @@
           return l < .33 ? mix(a, b, l / .33) : l < .66 ? mix(b, c, (l - .33) / .33) : mix(c, d, (l - .66) / .34);
         }
         void main(){
+         if (mode > .5) {
+          // ---- hard-cut looks, bust only (like the reference: detection fills, green glyphs, edge sketch, inverted stipple)
+          vec4 o = texture2D(tex, vUv);
+          float m = texture2D(mask, vUv).r;
+          vec2 px = vUv * res;
+          vec4 c = o; float W = m;
+          float L = dot(o.rgb, vec3(.299, .587, .114)) / max(o.a, .001);
+          if (mode < 1.5) {                 // clean + glow halo
+            vec3 g = vec3(0.); float R = 9. * dpr;
+            for (int i = 0; i < 12; i++) {
+              float an = float(i) * .5236; vec2 d = vec2(cos(an), sin(an)) * R / res;
+              g += texture2D(tex, vUv + d).rgb * texture2D(mask, vUv + d).r;
+              g += texture2D(tex, vUv + d * 2.4).rgb * texture2D(mask, vUv + d * 2.4).r * .6;
+            }
+            g /= 19.2;
+            c.rgb = o.rgb * 1.12 + g * 1.2; c.a = max(o.a, clamp(dot(g, vec3(.33)) * 1.6, 0., 1.));
+            W = max(m, (1. - o.a) * clamp(dot(g, vec3(.33)) * 3., 0., 1.));
+          } else if (mode < 2.5) {          // flat detection-colour fill, a hint of the shading left in
+            c = vec4(tint * (1.1 + .9 * L), 1.);
+          } else if (mode < 3.5) {          // green glyphs on black
+            float cs = 6. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
+            vec2 cuv = (cc + .5) * cs / res;
+            vec4 sc = texture2D(tex, cuv); float cm = texture2D(mask, cuv).r;
+            float l = clamp(dot(sc.rgb, vec3(.299, .587, .114)) / max(sc.a, .001) * 1.5, 0., 1.) * cm;
+            vec2 gp = floor(f * vec2(5., 7.));
+            float gid = floor(l * 5.) + floor(h(cc, floor(seed)) * 4.) * 7.;
+            float on = step(1. - (.3 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.05, l);
+            c = vec4(vec3(.2, 1.6, .35) * on, on);
+            W = max(m, cm);
+          } else if (mode < 4.5) {          // white edge sketch
+            vec2 e = 1.5 * dpr / res;
+            float gx = ML(vUv + vec2(e.x, 0.)) - ML(vUv - vec2(e.x, 0.)), gy = ML(vUv + vec2(0., e.y)) - ML(vUv - vec2(0., e.y));
+            float a2 = texture2D(mask, vUv + vec2(e.x, 0.)).r - texture2D(mask, vUv - vec2(e.x, 0.)).r;
+            float b2 = texture2D(mask, vUv + vec2(0., e.y)).r - texture2D(mask, vUv - vec2(0., e.y)).r;
+            float on = clamp(smoothstep(.05, .16, length(vec2(gx, gy))) + smoothstep(.3, .6, length(vec2(a2, b2))), 0., 1.);
+            c = vec4(vec3(3.) * on, on);
+            W = max(m, on);
+          } else {                          // inverted panel: white box around the bust, black stipple figure
+            float inBox = step(box.x, vUv.x) * step(vUv.x, box.z) * step(box.y, vUv.y) * step(vUv.y, box.w);
+            float d = bayer4(px / (2. * dpr));
+            float inkD = m * step(d, clamp(1.05 - L * 1.25, 0., 1.)) + (1. - m) * 0.;
+            c = vec4(vec3(6.) * (1. - inkD), 1.);
+            W = inBox * clamp(m + (1. - o.a), 0., 1.);   // never over a ring card
+          }
+          gl_FragColor = mix(o, c, W);
+         } else {
           vec2 px = vUv * res, uv = vUv;
           // hover / touch: a patch of glitch around the pointer, wider than it is tall (like the tears)
           float fd = length((px - focus) / vec2(2.4, 1.));
@@ -2189,6 +2239,7 @@
           c.rgb *= 1. - .1 * a * step(.5, fract(px.y / (2. * dpr)));
           c = mix(texture2D(tex, vUv), c, W);
           gl_FragColor = c;
+         }
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -2204,6 +2255,68 @@
       const R = Math.random;
       let phase = 'quiet', start = 0, dur = 0, until = Q.has('gxquiet') ? Infinity : performance.now() + (demo ? 600 : 3000 + R() * 3000);   // ?gxquiet → no random bursts (hover/touch only)
       let peak = 1, flick = 1, nextRoll = 0, ascUntil = 0, thUntil = 0, microUntil = 0, env = 0, hudEnd = 0;
+      // hard cuts between looks (weights), and the bust snapping to a new pose on every cut
+      const LOOKS = [[0, .17], [1, .18], [2, .16], [3, .2], [4, .14], [5, .08], [-1, .07]];   // -1 = a clean beat
+      const TINTS = [[.05, .6, 1], [1, .06, .05], [.1, 1, .16]];                              // cyan, red, green
+      let cutMode = -1, shortNext = false, boxes = [];
+      const pickLook = () => { let r = R(); for (const [m, w] of LOOKS) { if ((r -= w) <= 0) return m; } return 1; };
+      const J = { ry: 0, rx: 0, rz: 0, x: 0, y: 0, s: 1 }, SV = { r: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3() };
+      let jerkOn = false, bustH = 1;
+      const snap = (big) => {
+        const sgn = () => (R() < .5 ? -1 : 1);
+        J.ry = sgn() * (.25 + R() * .65) * big; J.rx = (R() - .5) * .4 * big; J.rz = (R() - .5) * .26 * big;
+        J.x = (R() - .5) * .28 * big; J.y = (R() - .5) * .12 * big; J.s = 1 + (R() - .5) * .24 * big;
+      };
+      const rest = () => { J.ry = J.rx = J.rz = J.x = J.y = 0; J.s = 1; };
+      function jerk(on) {          // add the snap on top of the bust's own motion for this frame, then put it back
+        if (on) {
+          if (!J.ry && !J.rx && !J.x && J.s === 1) return;
+          SV.r.copy(pivot.rotation); SV.p.copy(pivot.position); SV.s.copy(pivot.scale);
+          pivot.rotation.set(SV.r.x + J.rx, SV.r.y + J.ry, SV.r.z + J.rz);
+          pivot.position.set(SV.p.x + J.x * bustH, SV.p.y + J.y * bustH, SV.p.z);
+          pivot.scale.copy(SV.s).multiplyScalar(J.s);
+          jerkOn = true;
+        } else if (jerkOn) { pivot.rotation.copy(SV.r); pivot.position.copy(SV.p); pivot.scale.copy(SV.s); jerkOn = false; }
+      }
+      function bustRect() {        // the bust's box on screen (client px)
+        const w = slots[current]; if (!w) return null;
+        bbox.setFromObject(w); if (bbox.isEmpty()) return null;
+        bustH = Math.max(.01, bbox.max.y - bbox.min.y);
+        const r = canvas.getBoundingClientRect(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z).project(camera);
+          const sx = r.left + (corner.x * .5 + .5) * r.width, sy = r.top + (-corner.y * .5 + .5) * r.height;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        return { x0, y0, x1, y1, r };
+      }
+      function cut(now) {          // one beat: new look, new pose, new boxes
+        cutMode = pickLook();
+        U.seed.value = R() * 97;
+        const t = TINTS[Math.floor(R() * TINTS.length)]; U.tint.value.set(t[0], t[1], t[2]);
+        if (cutMode === -1) rest(); else snap(cutMode === 0 ? .6 : 1);
+        jerk(true); pivot.updateMatrixWorld(true);       // measure the bust in its new pose
+        const b = bustRect();
+        jerk(false); pivot.updateMatrixWorld(true);
+        if (b) {
+          // inverted panel: a box a bit bigger than the bust, sometimes a tighter window on part of it
+          const pw = (b.x1 - b.x0), ph = (b.y1 - b.y0), tight = R() < .3;
+          const bx0 = tight ? b.x0 + pw * R() * .3 : b.x0 - pw * .06, bx1 = tight ? b.x1 - pw * R() * .3 : b.x1 + pw * .06;
+          const by0 = tight ? b.y0 + ph * R() * .25 : b.y0 - ph * .14, by1 = tight ? b.y1 - ph * R() * .35 : b.y1 + ph * .02;
+          U.box.value.set((bx0 - b.r.left) / b.r.width, (b.r.bottom - by1) / b.r.height, (bx1 - b.r.left) / b.r.width, (b.r.bottom - by0) / b.r.height);
+          // detection boxes: a few tall rectangles over parts of the bust, in the cut's colours
+          boxes = [];
+          if (cutMode === 2 || cutMode === 1 || (cutMode === 0 && R() < .5)) {
+            const n = 1 + Math.floor(R() * 3);
+            for (let i = 0; i < n; i++) {
+              const w = pw * (.18 + R() * .3), hh = ph * (.18 + R() * .35);
+              const x = b.x0 + R() * (pw - w), y = b.y0 + R() * (ph - hh);
+              const c = TINTS[Math.floor(R() * TINTS.length)];
+              boxes.push({ x, y, w, h: hh, c: `rgb(${c.map(v => Math.round(Math.min(1, v) * 255)).join(',')})`, fill: cutMode === 2 && R() < .35 });
+            }
+          }
+        }
+      }
 
       // HUD layer: plain 2D canvas over everything, never takes a click
       const hud = document.createElement('canvas');
@@ -2283,7 +2396,7 @@
         return { x: rect.left + (tmp.x * .5 + .5) * rect.width, y: rect.top + (-tmp.y * .5 + .5) * rect.height };
       }
       function drawHud(now) {
-        const burstOn = (phase === 'burst' || now < hudEnd) && anchors.length && force !== 0;
+        const burstOn = (phase === 'burst' || now < hudEnd) && (anchors.length || boxes.length) && force !== 0;
         const show = burstOn || (focusA && F.env > .04);
         if (!show) { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } return; }
         hudOn = true;
@@ -2337,6 +2450,13 @@
           ctx.fillStyle = ink; ctx.globalAlpha = .8 * fade;
           ctx.fillText(sub, sx, ly + 12);
         });
+        // detection boxes (colour outlines, the odd solid one) for this cut
+        boxes.forEach(b => {
+          ctx.globalAlpha = .95; ctx.lineWidth = 1.5; ctx.strokeStyle = b.c;
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          if (b.fill) { ctx.globalAlpha = .55; ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, b.w, b.h); }
+        });
+        ctx.lineWidth = 1;
         ctx.globalAlpha = 1;
       }
 
@@ -2378,7 +2498,8 @@
         // bust, onto another photo, starting a drag) fires one pulse, then a cool-down; a long drag gets the
         // odd extra pulse.
         const want = target; target = 0;
-        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 2500 + R() * 2000; F.lvl = want; };
+        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 2500 + R() * 2000; F.lvl = want;
+          if (phase === 'quiet' && force === null) { shortNext = true; until = now; } };   // a short burst of cuts on the bust
         if (key && key !== F.trig && now >= (F.cool || 0)) fire();
         else if (key && G.drag && now >= (F.cool || 0) && R() < .015) fire();
         F.trig = key;
@@ -2397,7 +2518,7 @@
         U.focus.value.set((F.x - r.left) * d, (r.bottom - F.y) * d);
         U.fRad.value = (bust ? 180 : 1e5) * d;   // over the bust: a patch round the cursor; card hover / dragging: the whole bust
         if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = R() < .25 ? 0 : .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
-        U.fAmt.value = F.env * (F.flick || 1);
+        U.fAmt.value = 0;
       }
 
       function update(now) {
@@ -2406,15 +2527,18 @@
           if (!anchors.length || now > nextRoll + 2000) pickAnchors();
           phase = force > 0 ? 'burst' : 'quiet'; env = force;
           if (now >= nextRoll) { nextRoll = now + 90; U.seed.value = R() * 97; U.cut.value = .3 + R() * .5; }
-          U.amt.value = force; U.ascii.value = 0; U.thermal.value = Q.has('gxheat') ? .85 : 0;
-          return force;
+          U.ascii.value = 0; U.thermal.value = 0;
+          if (now >= (F.fcut || 0)) { F.fcut = now + 400; cut(now); if (Q.has('gxmode')) cutMode = +Q.get('gxmode'); }
+          U.mode.value = Math.max(0, cutMode); U.amt.value = cutMode === 0 ? force : 0;
+          return force > 0 ? Math.max(force, U.mode.value > 0 ? 1 : 0) : 0;
         }
         if (now >= until) {
           if (phase === 'quiet') {
-            phase = 'burst'; start = now; dur = 700 + R() * 1600; until = now + dur; peak = .55 + R() * .45;
+            phase = 'burst'; start = now; dur = shortNext ? 450 + R() * 450 : 800 + R() * 1500; until = now + dur; peak = .7 + R() * .3;
+            shortNext = false; nextRoll = 0;
             pickAnchors();
           } else {
-            phase = 'quiet'; hudEnd = now + 220;
+            phase = 'quiet'; hudEnd = now + 220; cutMode = -1; boxes = []; rest(); U.mode.value = 0;
             until = now + (demo ? 1500 + R() * 1500 : 7000 + R() * 9000);   // the quiet stretch: 7–16 s
           }
         }
@@ -2422,27 +2546,26 @@
           const x = (now - start) / dur;
           let e = Math.min(1, x / .2) * Math.min(1, (1 - x) / .3);   // bloom in, hang, fall away
           e = e * e * (3 - 2 * e);
-          if (now >= nextRoll) {                                       // re-roll ~12x a second so it stutters
-            nextRoll = now + 38 + R() * 77;
-            U.seed.value = R() * 97; U.cut.value = .25 + R() * .55;
-            flick = R() < .3 ? 0 : .3 + .7 * R();   // ~1 in 3 beats drop out entirely, so it stutters on and off
-            // (ASCII flash removed)
-            if (R() < .07 * peak) thUntil = now + 160 + R() * 360;
+          if (now >= nextRoll) {                                       // a hard cut every 90–240 ms
+            nextRoll = now + 90 + R() * 150;
+            U.cut.value = .25 + R() * .55;
+            flick = .55 + .45 * R();
+            cut(now);
           }
           env = e * peak;
-          U.amt.value = env * flick;
+          U.amt.value = cutMode === 0 ? Math.max(.35, env) * flick : 0;
+          U.mode.value = Math.max(0, cutMode);
         } else {
           // almost nothing: very rarely a split-second flicker
           if (now > microUntil + 400 && R() < .0012) microUntil = now + 50 + R() * 90;
           env = 0;
           U.amt.value = now < microUntil ? .14 : 0;
         }
-        U.ascii.value = now < ascUntil ? 1 : 0;
-        U.thermal.value = now < thUntil ? .85 : 0;
-        return Math.max(U.amt.value, U.ascii.value, U.thermal.value, U.fAmt.value);
+        U.ascii.value = 0; U.thermal.value = 0;
+        return Math.max(U.amt.value, U.fAmt.value, U.mode.value > 0 ? 1 : 0);
       }
       function hide() { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } }
-      return { level: () => Math.max(U.amt.value, U.fAmt.value, U.ascii.value, U.thermal.value), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
+      return { jerk, level: () => Math.max(U.amt.value, U.fAmt.value, U.ascii.value, U.thermal.value), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
     })();
     window.__gx = GX;
     { const r = rtC; GX.resize(r.width, r.height, Math.min(devicePixelRatio, 2)); }
@@ -2478,6 +2601,7 @@
       const now = performance.now(), dt = Math.min(0.1, (now - (lastFrame || now)) / 1000); lastFrame = now;
       updateGallery(now, dt);
       placeCamera();
+      const gxLevel = GX.update(now); GX.jerk(true);   // glitch test: the bust snaps to a new pose on each cut
       if (FX === 'wheel') {
         if (introStart === null && introFade < 1) introFade = 1;
         updateWheel(now, dt, look.y, look.x);
@@ -2490,7 +2614,7 @@
         if (slots[from]) renderBust(from, rtA);
         if (sp > 0) renderBust(to, rtB);
       }
-      const gxOn = GX.update(now) > 0.001;
+      const gxOn = gxLevel > 0.001;
       if (gxOn) {
         // bust mask: ring cards write depth only (so they still hide the bust when in front), then the bust in white
         const vis = G.group.visible;
@@ -2509,7 +2633,7 @@
         renderer.setRenderTarget(null);
         renderer.render(postScene, postCam);
       }
-      GX.drawHud(now);
+      GX.drawHud(now); GX.jerk(false);
       if (introFade > .99 && (++tagTick % 15 === 0 || tagY < 0)) placeTagline();
     });
   </script>
