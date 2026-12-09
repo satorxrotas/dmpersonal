@@ -2308,7 +2308,7 @@
       let phase = 'quiet', start = 0, dur = 0, until = Q.has('gxquiet') ? Infinity : performance.now() + (demo ? 600 : 3000 + R() * 3000);   // ?gxquiet → no random bursts (hover/touch only)
       let peak = 1, flick = 1, nextRoll = 0, ascUntil = 0, thUntil = 0, microUntil = 0, env = 0, hudEnd = 0;
       // hard cuts between looks (weights), and the bust snapping to a new pose on every cut
-      const LOOKS = [[0, .17], [1, .18], [2, .16], [3, .2], [4, .14], [5, .08], [-1, .07]];   // -1 = a clean beat
+      const LOOKS = [[0, .18], [1, .2], [2, .17], [3, .22], [4, .16], [-1, .07]];   // -1 = a clean beat (5, the white stipple panel, removed)
       const TINTS = [[.05, .6, 1], [1, .06, .05], [.1, 1, .16]];                              // cyan, red, green
       let cutMode = -1, shortNext = false, instant = false, firstHard = false, boxes = [];
       const pickLook = () => { let r = R(); for (const [m, w] of LOOKS) { if ((r -= w) <= 0) return m; } return 1; };
