@@ -1086,7 +1086,7 @@
     }
     setTimeout(revealText, 12000);
   </script>
-  <script src="gallery/gallery.js"></script>
+  <script src="gallery-brands/gallery.js"></script>
   <script type="module">
     import * as THREE from 'three';
     import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -1606,7 +1606,7 @@
     }
     const thumbTex = [], fullTex = [];
     function tex(list, i, dir) {
-      if (!list[i]) { const t = texLoader.load(`gallery/${dir}/${GAL[i].id}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
+      if (!list[i]) { const t = texLoader.load(`gallery-brands/${dir}/${GAL[i].id}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
       return list[i];
     }
     // videos: the ring plays a small muted loop on the card (poster until it starts)
@@ -1622,7 +1622,7 @@
     function attachLoop(mat, i) {
       let L = loopVids[i];
       if (!L) {
-        const v = makeVideo(`gallery/video/${GAL[i].id}-loop.mp4`, true);
+        const v = makeVideo(`gallery-brands/video/${GAL[i].id}-loop.mp4`, true);
         L = loopVids[i] = { v, tex: videoTex(v), mats: [] };
         v.addEventListener('playing', () => L.mats.forEach(m => { m.map = L.tex; m.needsUpdate = true; }), { once: true });
         v.play().catch(() => {});
@@ -1894,9 +1894,9 @@
       }
       function sharpen(i) {                                 // swap the thumbnail for the full image
         const it = V.items[i]; if (!it || it.full) return; it.full = true;
-        texLoader.load(`gallery/full/${GAL[i].id}.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
+        texLoader.load(`gallery-brands/full/${GAL[i].id}.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
         if (GAL[i].video) {                                  // the full video, with sound; plays when it's at the front
-          it.video = makeVideo(`gallery/video/${GAL[i].id}.mp4`, false);
+          it.video = makeVideo(`gallery-brands/video/${GAL[i].id}.mp4`, false);
           it.vtex = videoTex(it.video);
           it.video.addEventListener('playing', () => { it.playing = true; it.mat.map = it.vtex; it.mat.needsUpdate = true; tick(); });
         }
