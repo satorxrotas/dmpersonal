@@ -559,10 +559,30 @@
     .lightbox .back span { position: relative; top: .055em; }   /* sit the capitals level with the X */
     .lightbox .back:hover { opacity: .6; }
     .lightbox.in-project .back { display: inline-flex; }
+    /* in the side quest: both buttons become the game's chunky pixel buttons (X = START red, CAMPAIGNS = PROFILE navy) */
+    .lightbox.in-game .close, .lightbox.in-game .back {
+      font-family: 'Press Start 2P', ui-monospace, monospace; font-weight: 400; color: #fff; border: 3px solid #000; border-radius: 0;
+      height: 46px; top: var(--pad-y); transition: transform .08s, box-shadow .08s;
+    }
+    .lightbox.in-game .close {
+      right: var(--pad-x); width: 46px; padding: 0; display: grid; place-items: center; background: #e5191c;
+      box-shadow: inset -3px -3px 0 #7d0d0f, inset 3px 3px 0 #ff6b6b, 0 4px 0 #000;
+    }
+    .lightbox.in-game .close svg { width: 16px; }
+    .lightbox.in-game .back {
+      right: calc(var(--pad-x) + 46px + 12px); padding: 0 16px; gap: 10px; font-size: 11px; letter-spacing: .03em; background: #121a33;
+      box-shadow: inset -3px -3px 0 #0a0f20, inset 3px 3px 0 #2c3a66, 0 4px 0 #000;
+    }
+    .lightbox.in-game .back svg { width: 12px; height: 12px; margin: 0; }
+    .lightbox.in-game .back span { top: 1px; }
+    .lightbox.in-game .close:hover, .lightbox.in-game .back:hover { opacity: 1; filter: brightness(1.15); }
+    .lightbox.in-game .close:active { transform: translateY(3px); box-shadow: inset -3px -3px 0 #7d0d0f, inset 3px 3px 0 #ff6b6b, 0 1px 0 #000; }
+    .lightbox.in-game .back:active { transform: translateY(3px); box-shadow: inset -3px -3px 0 #0a0f20, inset 3px 3px 0 #2c3a66, 0 1px 0 #000; }
     @media (prefers-reduced-motion: reduce) {
       .lightbox .frame { transition: opacity .3s ease; transform: none; }
     }
   </style>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap">
   <link rel="preload" href="../fonts/AirbnbCereal-Bold.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -677,7 +697,7 @@
   </div>
 
   <div class="lightbox" id="reel" role="dialog" aria-modal="true" aria-label="Reel">
-    <button class="back" type="button" aria-label="Back to the project index"><svg viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="3" y="0" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="0" y="3" width="7" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/></svg><span>INDEX</span></button>
+    <button class="back" type="button" aria-label="Back to all campaigns"><svg viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="3" y="0" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="0" y="3" width="7" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/></svg><span>CAMPAIGNS</span></button>
     <button class="close" type="button" aria-label="Close"><svg viewBox="0 0 5 5" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></svg></button>
     <div class="frame">
       <video src="../reel/dm-reel.mp4" poster="../reel/dm-reel-poster.jpg" controls playsinline preload="none"></video>
@@ -779,7 +799,7 @@
         frame.classList.toggle('is-full', mode === 'site' || mode === 'full');
         frame.style.setProperty('--ar', ar);
         frame.replaceChildren(node);
-        box.classList.remove('in-project');
+        box.classList.remove('in-project', 'in-game');
         box.setAttribute('aria-label', label);
         originFrom(from);
         box.classList.add('open');
@@ -808,7 +828,10 @@
         const f = frame.querySelector('iframe');
         if (!f || e.source !== f.contentWindow || !e.data) return;
         if (e.data.type === 'drg-embed-close') close();
-        if (e.data.type === 'drg-embed-project') box.classList.toggle('in-project', !!e.data.open);   // show / hide INDEX
+        if (e.data.type === 'drg-embed-project') {   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
+          box.classList.toggle('in-project', !!e.data.open);
+          box.classList.toggle('in-game', !!(e.data.open && e.data.game));
+        }
       });
       box.querySelector('.back').addEventListener('click', (e) => {
         e.stopPropagation();   // not a click 'outside' the frame
@@ -821,7 +844,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=4';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=5';
       const link = document.querySelector('.studio');
       link.addEventListener('click', (e) => {
         e.preventDefault();
