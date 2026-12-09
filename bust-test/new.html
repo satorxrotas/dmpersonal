@@ -1606,7 +1606,7 @@
     }
     const thumbTex = [], fullTex = [];
     function tex(list, i, dir) {
-      if (!list[i]) { const t = texLoader.load(`gallery-brands/${dir}/${GAL[i].id}.jpg`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
+      if (!list[i]) { const t = texLoader.load(`gallery-brands/${dir}/${GAL[i].id}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
       return list[i];
     }
     // videos: the ring plays a small muted loop on the card (poster until it starts)
@@ -1639,6 +1639,7 @@
     G.group.visible = false;
     scene.add(G.group);
 
+    const LOGO_RED = new THREE.Color('#ee4137');
     function buildGallery() {
       if (G.cards.length || !GAL.length) return;
       const avgW = RING.H * 1.4 + RING.gap;
@@ -1670,7 +1671,7 @@
           const w = cardH * Math.max(0.62, Math.min(1.9, a)), key = w.toFixed(3);
           geo = geos[key] || (geos[key] = curvedPlane(w, cardH, RING.R, 'y'));
         }
-        const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, img, 'thumb'), side: THREE.DoubleSide, transparent: true, opacity: 0, toneMapped: false, depthWrite: true });
+        const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, img, 'thumb'), side: THREE.DoubleSide, transparent: true, opacity: 0, toneMapped: false, depthWrite: true, alphaTest: .02 });   // logos: white ink on a clear card
         if (GAL[img].video) attachLoop(mat, img);
         const mesh = new THREE.Mesh(geo, mat);
         const pivot = new THREE.Group(); pivot.add(mesh); G.group.add(pivot);
@@ -1775,10 +1776,12 @@
         // depth shading: cards round the back are darker (and you see them from behind)
         const facing = (Math.cos(rot) + 1) / 2;
         let b = 0.32 + 0.68 * facing;
-        if (G.hover === c) b = Math.min(1.15, b + 0.25);
-        c.mat.color.setScalar(b);
+        // logos: white (black on the white theme), turning red under the cursor
+        if (G.hover === c) c.mat.color.copy(LOGO_RED);
+        else if (document.documentElement.classList.contains('light')) c.mat.color.setScalar(0.06 + 0.25 * (1 - facing));
+        else c.mat.color.setScalar(b);
         c.mat.opacity = op;
-        c.mat.transparent = op < 0.999;
+        c.mat.transparent = true;
       }
     }
 
@@ -1883,7 +1886,8 @@
       function build() {
         if (V.items.length) return;
         GAL.forEach((g, i) => {
-          const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, i, 'thumb'), toneMapped: false });
+          const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, i, 'thumb'), toneMapped: false, transparent: true });
+          if (document.documentElement.classList.contains('light')) mat.color.setScalar(0.06);
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
           const pivot = new THREE.Group(); pivot.add(mesh); vs.add(pivot);
           mesh.userData.i = i;
@@ -1894,7 +1898,7 @@
       }
       function sharpen(i) {                                 // swap the thumbnail for the full image
         const it = V.items[i]; if (!it || it.full) return; it.full = true;
-        texLoader.load(`gallery-brands/full/${GAL[i].id}.jpg`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
+        texLoader.load(`gallery-brands/full/${GAL[i].id}.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
         if (GAL[i].video) {                                  // the full video, with sound; plays when it's at the front
           it.video = makeVideo(`gallery-brands/video/${GAL[i].id}.mp4`, false);
           it.vtex = videoTex(it.video);
