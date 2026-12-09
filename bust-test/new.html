@@ -293,6 +293,35 @@
     html.cta-done .cta { visibility: hidden; }
     @media (hover: none), (max-width: 760px) { .cta-d { display: none; } .cta-m { display: inline; } }
     @media (prefers-reduced-motion: reduce) { .cta-t { animation: none; } }
+    /* ── hover HUD on the home controls: the glitch's tracking box + tag + description, over WORK / ABOUT /
+          CONTACT / index / clock / background switch / game. Pointer devices only; never takes a click. ── */
+    #hudtag { position: fixed; inset: 0; z-index: 2147483001; pointer-events: none; opacity: 0; transition: opacity .12s steps(2); }
+    #hudtag.on { opacity: 1; }
+    #hudtag .hb { position: fixed; }
+    #hudtag .hb i { position: absolute; width: 7px; height: 7px; border: 1.5px solid #fff; filter: drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+    #hudtag .hb i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+    #hudtag .hb i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+    #hudtag .hb i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+    #hudtag .hb i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+    #hudtag .hb b { position: absolute; left: 50%; top: 50%; width: 2px; height: 2px; margin: -1px; background: #fff; opacity: .8; }
+    #hudtag svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    #hudtag line { stroke: #fff; stroke-width: 1; opacity: .5; }
+    #hudtag .ht { position: fixed; color: #fff; font: 700 12px/1.25 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      white-space: nowrap; text-shadow: 0 1px 2px rgba(0,0,0,.55); }
+    #hudtag .ht .d { display: block; font-weight: 500; font-size: 9.5px; letter-spacing: .06em; opacity: .9; margin-top: 2px; }
+    #hudtag .ht .c { display: inline-block; font-weight: 500; font-size: 9px; background: rgba(0,0,0,.55); padding: 0 3px; margin-top: 3px; opacity: .85; text-shadow: none; }
+    #hudtag.r .ht { text-align: right; }
+    /* over the white Work video (WORK hover) the HUD inks black */
+    #hudtag.dk .hb i { border-color: #0a0a0a; filter: none; } #hudtag.dk .hb b { background: #0a0a0a; }
+    #hudtag.dk line { stroke: #0a0a0a; } #hudtag.dk .ht { color: #0a0a0a; text-shadow: none; }
+    #hudtag.dk .ht .c { background: rgba(255,255,255,.6); }
+    /* the hovered word: a short RGB-split flicker, like the glitch */
+    .hud-flick { animation: hudFlick .32s steps(4) 1; }
+    @keyframes hudFlick {
+      0% { text-shadow: 3px 0 #00e5ff, -3px 0 #ff1ad9; } 25% { text-shadow: -2px 0 #00e5ff, 2px 0 #39ff5a; }
+      50% { text-shadow: 1px 0 #ff1ad9, -1px 0 #00e5ff; } 100% { text-shadow: none; }
+    }
+    @media (hover: none), (prefers-reduced-motion: reduce) { #hudtag { display: none; } }
     .mail-btn { background: none; border: 0; padding: 0; color: inherit; cursor: pointer; line-height: 0; }
     .mail-btn:hover { opacity: .6; }
     /* contact form, same small bold red type as About */
@@ -1379,6 +1408,8 @@
     const rtOpts = { type: THREE.HalfFloatType, samples: 4 };
     const rtA = new THREE.WebGLRenderTarget(1, 1, rtOpts);
     const rtB = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+    const rtC = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });   // glitch: finished frame before the glitch pass
+    const rtM = new THREE.WebGLRenderTarget(1, 1);   // glitch: where the bust is on screen (the ring stays untouched)
     const post = new THREE.Mesh(
       new THREE.PlaneGeometry(2, 2),
       new THREE.ShaderMaterial({
@@ -1566,6 +1597,9 @@
       const dpr = renderer.getPixelRatio();
       rtA.setSize(Math.round(w * dpr), Math.round(h * dpr));
       rtB.setSize(Math.round(w * dpr), Math.round(h * dpr));
+      rtC.setSize(Math.round(w * dpr), Math.round(h * dpr));
+      rtM.setSize(Math.round(w * dpr / 2), Math.round(h * dpr / 2));
+      if (window.__gx) window.__gx.resize(w * dpr, h * dpr, dpr);
       post.material.uniforms.res.value.set(w * dpr, h * dpr);
       post.material.uniforms.dpr.value = dpr;
     }
@@ -2099,12 +2133,491 @@
     })();
     if (dbg.has('debug')) window.__dm = { G, Viewer, pickAt: (x, y) => { const h = pick({ clientX: x, clientY: y }, cardMeshes()); return h ? h.object.userData.card.img : null; } };
 
+    // ===== GLITCH TEST ==================================================
+    // A display-only pass over the finished frame (busts + ring). Clicking and
+    // picking still go through the 3D scene, so nothing here gets in the way.
+    // Long quiet stretches, then a burst blooms in: slices tear sideways, RGB
+    // splits, neon bands, glow, the odd ASCII / heat-map flash, and HUD tags
+    // that lock onto points on the bust and the gallery cards.
+    const gxMat = new THREE.ShaderMaterial({
+      blending: THREE.NoBlending, depthTest: false, depthWrite: false,
+      uniforms: {
+        tex: { value: rtC.texture }, mask: { value: rtM.texture }, amt: { value: 0 }, seed: { value: 0 }, dpr: { value: 1 },
+        ascii: { value: 0 }, thermal: { value: 0 }, cut: { value: .5 }, res: { value: new THREE.Vector2(1, 1) },
+        focus: { value: new THREE.Vector2(-9999, -9999) }, fAmt: { value: 0 }, fRad: { value: 1 },
+        mode: { value: 0 }, tint: { value: new THREE.Vector3(.05, .6, 1) }, box: { value: new THREE.Vector4(0, 0, 1, 1) }
+      },
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`,
+      fragmentShader: `
+        uniform sampler2D tex, mask; uniform float amt, seed, dpr, ascii, thermal, cut, fAmt, fRad, mode; uniform vec2 res, focus; uniform vec3 tint; uniform vec4 box; varying vec2 vUv;
+        float bayer2(vec2 a){ a = floor(a); return fract(dot(a, vec2(.5, a.y * .75))); }
+        float bayer4(vec2 a){ return bayer2(.5 * a) * .25 + bayer2(a); }
+        float ML(vec2 u){ vec4 t = texture2D(tex, u); return dot(t.rgb, vec3(.299, .587, .114)) * texture2D(mask, u).r; }
+        float h(vec2 q, float s){ return fract(sin(dot(q, vec2(127.1, 311.7)) + s * 43.17) * 43758.5453); }
+        vec4 S(vec2 u){ return (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) ? vec4(0.) : texture2D(tex, u); }
+        float lum(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+        vec3 heat(float l){
+          vec3 a = vec3(.22, .02, .55), b = vec3(.95, .1, .65), c = vec3(1., .55, .08), d = vec3(1., .97, .6);
+          return l < .33 ? mix(a, b, l / .33) : l < .66 ? mix(b, c, (l - .33) / .33) : mix(c, d, (l - .66) / .34);
+        }
+        void main(){
+         if (mode > .5) {
+          // ---- hard-cut looks, bust only (like the reference: detection fills, green glyphs, edge sketch, inverted stipple)
+          vec4 o = texture2D(tex, vUv);
+          float m = texture2D(mask, vUv).r;
+          vec2 px = vUv * res;
+          vec4 c = o; float W = m;
+          float L = dot(o.rgb, vec3(.299, .587, .114)) / max(o.a, .001);
+          if (mode < 1.5) {                 // clean + glow halo
+            vec3 g = vec3(0.); float R = 9. * dpr;
+            for (int i = 0; i < 12; i++) {
+              float an = float(i) * .5236; vec2 d = vec2(cos(an), sin(an)) * R / res;
+              g += texture2D(tex, vUv + d).rgb * texture2D(mask, vUv + d).r;
+              g += texture2D(tex, vUv + d * 2.4).rgb * texture2D(mask, vUv + d * 2.4).r * .6;
+            }
+            g /= 19.2;
+            c.rgb = o.rgb * 1.12 + g * 1.2; c.a = max(o.a, clamp(dot(g, vec3(.33)) * 1.6, 0., 1.));
+            W = max(m, (1. - o.a) * clamp(dot(g, vec3(.33)) * 3., 0., 1.));
+          } else if (mode < 2.5) {          // flat detection-colour fill, a hint of the shading left in
+            c = vec4(tint * (1.1 + .9 * L), 1.);
+          } else if (mode < 3.5) {          // green glyphs on black
+            float cs = 6. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
+            vec2 cuv = (cc + .5) * cs / res;
+            vec4 sc = texture2D(tex, cuv); float cm = texture2D(mask, cuv).r;
+            float l = clamp(dot(sc.rgb, vec3(.299, .587, .114)) / max(sc.a, .001) * 1.5, 0., 1.) * cm;
+            vec2 gp = floor(f * vec2(5., 7.));
+            float gid = floor(l * 5.) + floor(h(cc, floor(seed)) * 4.) * 7.;
+            float on = step(1. - (.3 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.05, l);
+            c = vec4(vec3(.2, 1.6, .35) * on, on);
+            W = max(m, cm);
+          } else if (mode < 4.5) {          // white edge sketch
+            vec2 e = 1.5 * dpr / res;
+            float gx = ML(vUv + vec2(e.x, 0.)) - ML(vUv - vec2(e.x, 0.)), gy = ML(vUv + vec2(0., e.y)) - ML(vUv - vec2(0., e.y));
+            float a2 = texture2D(mask, vUv + vec2(e.x, 0.)).r - texture2D(mask, vUv - vec2(e.x, 0.)).r;
+            float b2 = texture2D(mask, vUv + vec2(0., e.y)).r - texture2D(mask, vUv - vec2(0., e.y)).r;
+            float on = clamp(smoothstep(.05, .16, length(vec2(gx, gy))) + smoothstep(.3, .6, length(vec2(a2, b2))), 0., 1.);
+            c = vec4(vec3(3.) * on, on);
+            W = max(m, on);
+          } else {                          // inverted panel: white box around the bust, black stipple figure
+            float inBox = step(box.x, vUv.x) * step(vUv.x, box.z) * step(box.y, vUv.y) * step(vUv.y, box.w);
+            float d = bayer4(px / (2. * dpr));
+            float inkD = m * step(d, clamp(1.05 - L * 1.25, 0., 1.)) + (1. - m) * 0.;
+            c = vec4(vec3(6.) * (1. - inkD), 1.);
+            W = inBox * clamp(m + (1. - o.a), 0., 1.);   // never over a ring card
+          }
+          gl_FragColor = mix(o, c, W);
+         } else {
+          vec2 px = vUv * res, uv = vUv;
+          // hover / touch: a patch of glitch around the pointer, wider than it is tall (like the tears)
+          float fd = length((px - focus) / vec2(2.4, 1.));
+          float a = max(amt, fAmt * (1. - smoothstep(fRad * .2, fRad, fd)));
+          // horizontal slices whose height changes with every re-roll
+          float bh = mix(3., 46., h(vec2(floor(seed), 9.), 3.)) * dpr;
+          float row = floor(px.y / bh);
+          float r1 = h(vec2(row, 1.), seed), r2 = h(vec2(row, 2.), seed), r3 = h(vec2(row, 3.), seed);
+          float tear = step(1. - a * .16, r1);
+          uv.x += tear * (r2 - .5) * .09 * a;
+          // a few rows smear one column of colour across (stretched streaks)
+          if (r3 > 1. - a * .025) uv.x = r2 + (uv.x - r2) * .06;
+          // the odd block knocked out of place
+          vec2 cell = floor(px / (vec2(110., 30.) * dpr));
+          if (h(cell, seed + 5.) > 1. - a * .04) uv += (vec2(h(cell, seed + 6.), h(cell, seed + 7.)) - .5) * vec2(.07, .02);
+          // chunky pixels in some rows
+          if (h(vec2(row, 4.), seed) > 1. - a * .06) { float bs = mix(4., 12., r2) * dpr; uv = (floor(uv * res / bs) + .5) * bs / res; }
+
+          // RGB split, stronger in torn rows
+          float ca = (.0035 + tear * .008) * a;
+          vec4 cr = S(uv + vec2(ca, 0.)), cg = S(uv), cb = S(uv - vec2(ca * .7, 0.));
+          vec4 c = vec4(cr.r, cg.g, cb.b, max(cg.a, max(cr.a, cb.a)));
+          // bust only: glitch where the bust is, and where torn bust slices land; everywhere else stays clean
+          float M = texture2D(mask, uv).r, R6 = 6. * dpr;
+          float M0 = max(texture2D(mask, vUv).r, max(max(texture2D(mask, vUv + vec2(R6, 0.) / res).r, texture2D(mask, vUv - vec2(R6, 0.) / res).r),
+                                                   max(texture2D(mask, vUv + vec2(0., R6) / res).r, texture2D(mask, vUv - vec2(0., R6) / res).r)));
+          // the few-pixel spill past the silhouette (for the glow) only lands on empty background, never on a card
+          float W = max(M, max(texture2D(mask, vUv).r, M0 * (1. - texture2D(tex, vUv).a)));
+
+          // neon bands across the content
+          float nb = h(vec2(row, 5.), seed);
+          if (nb > 1. - a * .035) {
+            float k = h(vec2(row, 6.), seed);
+            vec3 neon = k < .4 ? vec3(.2, 1., .35) : k < .75 ? vec3(1., .12, .85) : vec3(.15, .9, 1.);
+            float m = smoothstep(.05, .4, c.a);
+            c.rgb = mix(c.rgb, neon * (.55 + .7 * lum(c.rgb)) * c.a, .85 * m);
+          }
+          // heat-map flash, below a random cut
+          if (thermal > 0. && vUv.y < cut) c.rgb = mix(c.rgb, heat(clamp(lum(c.rgb) / max(c.a, 1e-3), 0., 1.)) * c.a, thermal);
+
+          // glow blooming off the bright parts
+          if (a > .01) {
+            vec3 g = vec3(0.); float R = (4. + 6. * a) * dpr;
+            for (int i = 0; i < 8; i++) {
+              float an = float(i) * .785 + seed;
+              g += S(uv + vec2(cos(an), sin(an)) * R / res).rgb;
+              g += S(uv + vec2(cos(an + .4), sin(an + .4)) * R * 2.2 / res).rgb * .6;
+            }
+            g /= 12.8;
+            c.rgb += g * .28 * a;
+            c.a = max(c.a, clamp(lum(g) * .28 * a, 0., 1.));
+          }
+
+          // ASCII flash: the picture rebuilt from little glyphs
+          if (ascii > 0.) {
+            float cs = 7. * dpr; vec2 cc = floor(px / cs), f = fract(px / cs);
+            vec4 s = S((cc + .5) * cs / res) * texture2D(mask, (cc + .5) * cs / res).r;
+            float l = clamp(lum(s.rgb) * 1.6, 0., 1.);
+            vec2 gp = floor(f * vec2(5., 7.));
+            float gid = floor(l * 5.) + floor(h(cc, 1.) * 4.) * 7.;
+            float on = step(1. - (.25 + .6 * l), h(gp, gid)) * step(gp.x, 3.) * step(gp.y, 5.) * step(.08, l);
+            float cm = texture2D(mask, (cc + .5) * cs / res).r;
+            c = mix(c, vec4(vec3(.88) * on, on), ascii * cm);
+            W = max(W, ascii * cm);
+          }
+          // faint scanlines while it's busy
+          c.rgb *= 1. - .1 * a * step(.5, fract(px.y / (2. * dpr)));
+          c = mix(texture2D(tex, vUv), c, W);
+          gl_FragColor = c;
+         }
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`
+    });
+    const gxOcc = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }), gxWhite = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
+    const gxQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), gxMat); gxQuad.frustumCulled = false;
+    const gxScene = new THREE.Scene(); gxScene.add(gxQuad);
+
+    const GX = (() => {
+      const U = gxMat.uniforms, Q = new URLSearchParams(location.search);
+      const demo = Q.has('gx');                 // ?gx → short gaps, for testing
+      const force = Q.has('gxamt') ? +Q.get('gxamt') : null;   // ?gxamt=0.8 → hold one level (screenshots)
+      const R = Math.random;
+      let phase = 'quiet', start = 0, dur = 0, until = Q.has('gxquiet') ? Infinity : performance.now() + (demo ? 600 : 3000 + R() * 3000);   // ?gxquiet → no random bursts (hover/touch only)
+      let peak = 1, flick = 1, nextRoll = 0, ascUntil = 0, thUntil = 0, microUntil = 0, env = 0, hudEnd = 0;
+      // hard cuts between looks (weights), and the bust snapping to a new pose on every cut
+      const LOOKS = [[0, .17], [1, .18], [2, .16], [3, .2], [4, .14], [5, .08], [-1, .07]];   // -1 = a clean beat
+      const TINTS = [[.05, .6, 1], [1, .06, .05], [.1, 1, .16]];                              // cyan, red, green
+      let cutMode = -1, shortNext = false, instant = false, firstHard = false, boxes = [];
+      const pickLook = () => { let r = R(); for (const [m, w] of LOOKS) { if ((r -= w) <= 0) return m; } return 1; };
+      const J = { ry: 0, rx: 0, rz: 0, x: 0, y: 0, s: 1 }, SV = { r: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3() };
+      let jerkOn = false, bustH = 1;
+      const snap = (big) => {
+        const sgn = () => (R() < .5 ? -1 : 1);
+        J.ry = sgn() * (.25 + R() * .65) * big; J.rx = (R() - .5) * .4 * big; J.rz = (R() - .5) * .26 * big;
+        J.x = (R() - .5) * .28 * big; J.y = (R() - .5) * .12 * big; J.s = 1 + (R() - .5) * .24 * big;
+      };
+      const rest = () => { J.ry = J.rx = J.rz = J.x = J.y = 0; J.s = 1; };
+      function jerk(on) {          // add the snap on top of the bust's own motion for this frame, then put it back
+        if (on) {
+          if (!J.ry && !J.rx && !J.x && J.s === 1) return;
+          SV.r.copy(pivot.rotation); SV.p.copy(pivot.position); SV.s.copy(pivot.scale);
+          pivot.rotation.set(SV.r.x + J.rx, SV.r.y + J.ry, SV.r.z + J.rz);
+          pivot.position.set(SV.p.x + J.x * bustH, SV.p.y + J.y * bustH, SV.p.z);
+          pivot.scale.copy(SV.s).multiplyScalar(J.s);
+          jerkOn = true;
+        } else if (jerkOn) { pivot.rotation.copy(SV.r); pivot.position.copy(SV.p); pivot.scale.copy(SV.s); jerkOn = false; }
+      }
+      function bustRect() {        // the bust's box on screen (client px)
+        const w = slots[current]; if (!w) return null;
+        bbox.setFromObject(w); if (bbox.isEmpty()) return null;
+        bustH = Math.max(.01, bbox.max.y - bbox.min.y);
+        const r = canvas.getBoundingClientRect(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z).project(camera);
+          const sx = r.left + (corner.x * .5 + .5) * r.width, sy = r.top + (-corner.y * .5 + .5) * r.height;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        return { x0, y0, x1, y1, r };
+      }
+      function cut(now) {          // one beat: new look, new pose, new boxes
+        cutMode = pickLook();
+        if (firstHard) { while (cutMode < 1) cutMode = pickLook(); firstHard = false; }   // a hover hit opens on a strong look
+        U.seed.value = R() * 97;
+        const t = TINTS[Math.floor(R() * TINTS.length)]; U.tint.value.set(t[0], t[1], t[2]);
+        if (cutMode === -1) rest(); else snap(cutMode === 0 ? .6 : 1);
+        jerk(true); pivot.updateMatrixWorld(true);       // measure the bust in its new pose
+        const b = bustRect();
+        jerk(false); pivot.updateMatrixWorld(true);
+        if (b) {
+          // inverted panel: a box a bit bigger than the bust, sometimes a tighter window on part of it
+          const pw = (b.x1 - b.x0), ph = (b.y1 - b.y0), tight = R() < .3;
+          const bx0 = tight ? b.x0 + pw * R() * .3 : b.x0 - pw * .06, bx1 = tight ? b.x1 - pw * R() * .3 : b.x1 + pw * .06;
+          const by0 = tight ? b.y0 + ph * R() * .25 : b.y0 - ph * .14, by1 = tight ? b.y1 - ph * R() * .35 : b.y1 + ph * .02;
+          U.box.value.set((bx0 - b.r.left) / b.r.width, (b.r.bottom - by1) / b.r.height, (bx1 - b.r.left) / b.r.width, (b.r.bottom - by0) / b.r.height);
+          // detection boxes: a few tall rectangles over parts of the bust, in the cut's colours
+          boxes = [];
+          if (cutMode === 2 || cutMode === 1 || (cutMode === 0 && R() < .5)) {
+            const n = 1 + Math.floor(R() * 3);
+            for (let i = 0; i < n; i++) {
+              const w = pw * (.18 + R() * .3), hh = ph * (.18 + R() * .35);
+              const x = b.x0 + R() * (pw - w), y = b.y0 + R() * (ph - hh);
+              const c = TINTS[Math.floor(R() * TINTS.length)];
+              boxes.push({ x, y, w, h: hh, c: `rgb(${c.map(v => Math.round(Math.min(1, v) * 255)).join(',')})`, fill: cutMode === 2 && R() < .35 });
+            }
+          }
+        }
+      }
+
+      // HUD layer: plain 2D canvas over everything, never takes a click
+      const hud = document.createElement('canvas');
+      hud.setAttribute('aria-hidden', 'true');
+      hud.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:40';
+      document.body.appendChild(hud);
+      const ctx = hud.getContext('2d');
+      let hudDpr = 1, hudOn = false;
+      function sizeHud() { hudDpr = Math.min(devicePixelRatio, 2); hud.width = innerWidth * hudDpr; hud.height = innerHeight * hudDpr; }
+      sizeHud(); addEventListener('resize', sizeHud);
+
+      const BODY = ['CRANIUM', 'BROW', 'ORBIT', 'NASION', 'ZYGOMA', 'MANDIBLE', 'TEMPLE', 'SEPTUM', 'PHILTRUM', 'CHIN'];
+      const FILM = ['FRAME', 'REEL', 'GATE', 'SHUTTER', 'APERTURE', 'SPROCKET', 'LENS', 'CUT', 'TAKE', 'SPLICE'];
+      // ring-card tags use that card's title, e.g. "SA-ROC :: TALK TO ME NICE (2023)"
+      const capOf = (card) => {
+        const g = GAL[card.img] || {}; let t = (g.t || '').toUpperCase();
+        if (t.length > 38) t = t.slice(0, t.lastIndexOf(' ', 37)) + '…';
+        return t || tag(FILM);
+      };
+      const codeOf = (card) => ((GAL[card.img] || {}).id || '').toUpperCase();
+      const tag = (list) => list[Math.floor(R() * list.length)] + '-' + String(100 + Math.floor(R() * 900));
+      const vtx = new Map();        // per bust: a handful of points on its front face
+      function bustPoints(wrap) {
+        if (vtx.has(wrap)) return vtx.get(wrap);
+        const pts = [];
+        wrap.traverse(o => {
+          if (!o.isMesh) return;
+          const pos = o.geometry.attributes.position; if (!pos) return;
+          o.geometry.computeBoundingBox(); const bb = o.geometry.boundingBox;
+          const zMin = bb.min.z + (bb.max.z - bb.min.z) * .6;
+          for (let i = 0, tries = 0; i < 60 && tries < 3000; tries++) {
+            const v = new THREE.Vector3().fromBufferAttribute(pos, Math.floor(R() * pos.count));
+            if (v.z < zMin) continue;
+            pts.push({ mesh: o, v }); i++;
+          }
+        });
+        vtx.set(wrap, pts); return pts;
+      }
+      let anchors = [];
+      function pickAnchors() {
+        anchors = [];
+        const wrap = slots[current];
+        const galleryOn = G.state === 'on';
+        if (wrap) {
+          const pts = bustPoints(wrap);
+          const n = galleryOn ? 14 : 24;
+          for (let i = 0; i < n && pts.length; i++) anchors.push({ src: pts[Math.floor(R() * pts.length)], name: tag(BODY) });
+        }
+        if (galleryOn) {
+          const cams = cardMeshes().map(m => ({ m, d: m.getWorldPosition(new THREE.Vector3()).distanceTo(camera.position) }))
+            .sort((a, b) => a.d - b.d).slice(0, 8);
+          for (let i = 0; i < 6 && cams.length; i++) { const m = cams.splice(Math.floor(R() * cams.length), 1)[0].m, c = m.userData.card; anchors.push(R() < .75 ? { mesh: m, name: capOf(c), code: codeOf(c) } : { mesh: m, name: tag(FILM) }); }
+        }
+        // keep them spread out on screen so the tags don't pile up
+        const rect = canvas.getBoundingClientRect(), kept = [];
+        for (const a of anchors) {
+          const p = project(a, rect); if (!p) continue;
+          if (kept.every(k => Math.hypot(k.p.x - p.x, k.p.y - p.y) > 120)) { a.p0 = p; kept.push({ a, p }); }
+        }
+        anchors = kept.map(k => k.a).slice(0, 3 + Math.floor(R() * 3));
+        anchors.forEach((a, i) => {
+          a.delay = i * (60 + R() * 90);                      // tags pop in one after another
+          a.box = R() < .6 ? 18 + R() * 26 : 0;              // corner-bracket box size (0 = just a node)
+          a.lx = (R() < .5 ? -1 : 1) * (10 + R() * 30); a.ly = -(14 + R() * 26);
+        });
+      }
+      const tmp = new THREE.Vector3();
+      function project(a, rect) {
+        if (a.screen) return { x: a.screen.x, y: a.screen.y };
+        if (a.mesh) {                              // the card's own centre (its mesh origin is the ring's centre)
+          const g = a.mesh.geometry; if (!g.boundingSphere) g.computeBoundingSphere();
+          tmp.copy(g.boundingSphere.center).applyMatrix4(a.mesh.matrixWorld);
+        }
+        else tmp.copy(a.src.v).applyMatrix4(a.src.mesh.matrixWorld);
+        tmp.project(camera);
+        if (tmp.z > 1 || tmp.z < -1) return null;
+        return { x: rect.left + (tmp.x * .5 + .5) * rect.width, y: rect.top + (-tmp.y * .5 + .5) * rect.height };
+      }
+      function drawHud(now) {
+        const burstOn = (phase === 'burst' || now < hudEnd) && (anchors.length || boxes.length) && force !== 0;
+        const show = burstOn || (focusA && F.env > .04);
+        if (!show) { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } return; }
+        hudOn = true;
+        ctx.setTransform(hudDpr, 0, 0, hudDpr, 0, 0);
+        ctx.clearRect(0, 0, innerWidth, innerHeight);
+        const cl = document.documentElement.classList, ink = (cl.contains('light') || cl.contains('gold')) ? '#000' : '#fff', paper = ink === '#fff' ? 'rgba(0,0,0,.55)' : 'rgba(255,255,255,.55)';
+        const rect = canvas.getBoundingClientRect();
+        const t = now - start, fade = phase === 'burst' ? 1 : Math.max(0, (hudEnd - now) / 220);
+        const pts = [];
+        if (burstOn) anchors.forEach(a => {
+          if (t < a.delay) return;
+          const p = project(a, rect); if (!p) return;
+          // jitter while the frame is tearing
+          if (R() < .25 * env) p.x += (R() - .5) * 14 * env;
+          pts.push({ a, p, f: fade });
+        });
+        const chain = pts.slice();
+        if (focusA && F.env > .04) { const p = project(focusA, rect); if (p) { if (R() < .3 * F.env) p.x += (R() - .5) * 10; pts.push({ a: focusA, p, f: Math.min(1, F.env * 1.6) }); } }
+        ctx.strokeStyle = ink; ctx.fillStyle = ink; ctx.lineWidth = 1;
+        // thin lines chaining the tags together
+        ctx.globalAlpha = .55 * fade;
+        ctx.beginPath(); chain.forEach(({ p }, i) => i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)); ctx.stroke();
+        pts.forEach(({ a, p, f: fade }) => {
+          if (R() < .06) return;                     // the odd frame drops out
+          ctx.fillStyle = ink; ctx.globalAlpha = .95 * fade;
+          ctx.strokeRect(p.x - 3.5, p.y - 3.5, 7, 7);
+          ctx.fillRect(p.x - 1, p.y - 1, 2, 2);
+          if (a.box) {                                // corner brackets
+            const s = a.box / 2, c = 6;
+            ctx.beginPath();
+            [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([sx, sy]) => {
+              ctx.moveTo(p.x + sx * s, p.y + sy * (s - c)); ctx.lineTo(p.x + sx * s, p.y + sy * s); ctx.lineTo(p.x + sx * (s - c), p.y + sy * s);
+            });
+            ctx.stroke();
+          }
+          const lx = p.x + a.lx, ly = p.y + a.ly;
+          ctx.globalAlpha = .45 * fade;
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(lx, ly + 3); ctx.stroke();
+          ctx.globalAlpha = fade;
+          ctx.font = '700 12px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+          ctx.textBaseline = 'alphabetic';
+          // keep the tag on screen: left edge of the text, clamped to the viewport
+          ctx.textAlign = 'left';
+          const nw = ctx.measureText(a.name).width;
+          const sub = 'X0 ' + Math.round(p.x) + '  Y0 ' + Math.round(p.y) + (a.code ? '  ' + a.code : '');
+          const clampX = (w) => Math.max(8, Math.min(innerWidth - 8 - w, a.lx < 0 ? lx - w : lx));
+          ctx.fillText(a.name, clampX(nw), ly);
+          ctx.font = '500 9px ui-monospace, "SF Mono", Menlo, Consolas, monospace';
+          const sw = ctx.measureText(sub).width, sx = clampX(sw);
+          ctx.fillStyle = paper; ctx.fillRect(sx - 2, ly + 3, sw + 4, 11);
+          ctx.fillStyle = ink; ctx.globalAlpha = .8 * fade;
+          ctx.fillText(sub, sx, ly + 12);
+        });
+        // detection boxes (colour outlines, the odd solid one) for this cut
+        boxes.forEach(b => {
+          ctx.globalAlpha = .95; ctx.lineWidth = 1.5; ctx.strokeStyle = b.c;
+          ctx.strokeRect(b.x, b.y, b.w, b.h);
+          if (b.fill) { ctx.globalAlpha = .55; ctx.fillStyle = b.c; ctx.fillRect(b.x, b.y, b.w, b.h); }
+        });
+        ctx.lineWidth = 1;
+        ctx.globalAlpha = 1;
+      }
+
+      // ---- hover (desktop) / drag (touch): glitch where the pointer is
+      const F = { x: -1, y: -1, type: 'mouse', ui: false, env: 0, roll: 0, key: null, pickAt: 0, card: null, onBust: false };
+      let focusA = null;
+      const track = (e) => { F.mv = performance.now(); F.x = e.clientX; F.y = e.clientY; F.type = e.pointerType || 'mouse'; F.ui = !!(e.target.closest && e.target.closest('a, button, input, textarea, .lightbox, .gv, .about, .contact')); };
+      addEventListener('pointermove', track, { passive: true });
+      addEventListener('pointerdown', track, { passive: true });
+      document.documentElement.addEventListener('pointerleave', () => { F.x = F.y = -1; });
+      const bbox = new THREE.Box3(), corner = new THREE.Vector3();
+      function overBust(x, y) {                    // cheap test: inside the bust's on-screen box (no per-triangle raycast)
+        const w = slots[current]; if (!w || !w.visible) return false;
+        bbox.setFromObject(w); if (bbox.isEmpty()) return false;
+        const r = canvas.getBoundingClientRect(); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+        for (let i = 0; i < 8; i++) {
+          corner.set(i & 1 ? bbox.max.x : bbox.min.x, i & 2 ? bbox.max.y : bbox.min.y, i & 4 ? bbox.max.z : bbox.min.z).project(camera);
+          const sx = r.left + (corner.x * .5 + .5) * r.width, sy = r.top + (-corner.y * .5 + .5) * r.height;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        const ix = (x1 - x0) * .2, iy = (y1 - y0) * .08;
+        return x > x0 + ix && x < x1 - ix && y > y0 + iy && y < y1 - iy;
+      }
+      function updateFocus(now) {
+        let target = 0, card = null, bust = false;
+        const lb = document.body.classList.contains('lb-open'), live = F.x >= 0 && !lb && !F.ui && force === null;
+        if (live && F.type !== 'touch') {           // desktop: hovering a photo, the bust, or dragging the ring
+          card = G.hover || null;
+          if (!card && now >= F.pickAt) { F.pickAt = now + 30; F.onBust = overBust(F.x, F.y); }
+          bust = !card && F.onBust;
+          if (card || bust || G.drag) target = card ? .8 : G.drag ? .75 : .65;
+        } else if (live && G.drag) {                // phones: dragging the carousel glitches under the finger
+          if (now >= F.pickAt) { F.pickAt = now + 90; const h = pick({ clientX: F.x, clientY: F.y }, cardMeshes()); F.card = h ? h.object.userData.card : null; }
+          card = F.card; target = .85;
+        }
+        // which tag rides along with the pointer
+        const key = card ? 'c' + card.img : (target > 0 ? (bust ? 'bust' : 'drag') : null);
+        // hover / drag only *trigger* a short hit — they don't hold the glitch on. A new target (onto the
+        // bust, onto another photo, starting a drag) fires one pulse, then a cool-down; a long drag gets the
+        // odd extra pulse.
+        const want = target; target = 0;
+        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 1100 + R() * 700; F.lvl = want;
+          if (force !== null) return;
+          if (phase === 'quiet') { shortNext = true; until = now; }      // a short burst of cuts on the bust, starting this frame
+          else until = Math.max(until, now + 500); };                     // already mid-burst: keep it going
+        if (key && key !== F.trig && now >= (F.cool || 0)) fire();
+        else if (key && G.drag && now >= (F.cool || 0) && R() < .015) fire();
+        else if (key === 'bust' && now - (F.mv || 0) < 120 && now >= (F.cool || 0) && R() < .08) fire();   // moving around on the bust re-fires it
+        F.trig = key;
+        if (now < (F.pulse || 0)) target = F.lvl;
+        F.env += (target - F.env) * (target > F.env ? .3 : .14);   // blooms in quickly, eases out
+        if (F.env < .005) F.env = 0;
+        if (key && key !== F.key) {
+          const touch = F.type === 'touch';
+          focusA = card ? { mesh: card.mesh, name: capOf(card), code: codeOf(card) } : { screen: { x: F.x, y: F.y }, name: tag(BODY) };
+          Object.assign(focusA, { box: card ? 50 : 36, lx: (F.x > innerWidth * .6 ? -1 : 1) * (touch ? 24 : 18), ly: touch ? -64 : -30 });
+        }
+        if (key) F.key = key; else if (F.env === 0) { F.key = null; focusA = null; }
+        if (focusA && focusA.screen && want > 0) { focusA.screen.x = F.x; focusA.screen.y = F.y; }
+        // feed the shader
+        const r = canvas.getBoundingClientRect(), d = U.dpr.value;
+        U.focus.value.set((F.x - r.left) * d, (r.bottom - F.y) * d);
+        U.fRad.value = (bust ? 180 : 1e5) * d;   // over the bust: a patch round the cursor; card hover / dragging: the whole bust
+        if (F.env > 0 && now >= F.roll) { F.roll = now + 38 + R() * 77; F.flick = R() < .25 ? 0 : .45 + .55 * R(); if (phase !== 'burst') U.seed.value = R() * 97; }
+        U.fAmt.value = 0;
+      }
+
+      function update(now) {
+        updateFocus(now);
+        if (force !== null) {
+          if (!anchors.length || now > nextRoll + 2000) pickAnchors();
+          phase = force > 0 ? 'burst' : 'quiet'; env = force;
+          if (now >= nextRoll) { nextRoll = now + 90; U.seed.value = R() * 97; U.cut.value = .3 + R() * .5; }
+          U.ascii.value = 0; U.thermal.value = 0;
+          if (now >= (F.fcut || 0)) { F.fcut = now + 400; cut(now); if (Q.has('gxmode')) cutMode = +Q.get('gxmode'); }
+          U.mode.value = Math.max(0, cutMode); U.amt.value = cutMode === 0 ? force : 0;
+          return force > 0 ? Math.max(force, U.mode.value > 0 ? 1 : 0) : 0;
+        }
+        if (now >= until) {
+          if (phase === 'quiet') {
+            phase = 'burst'; start = now; dur = shortNext ? 450 + R() * 450 : 800 + R() * 1500; until = now + dur; peak = .7 + R() * .3;
+            instant = firstHard = shortNext; shortNext = false; nextRoll = 0;
+            pickAnchors();
+          } else {
+            phase = 'quiet'; hudEnd = now + 220; cutMode = -1; boxes = []; rest(); U.mode.value = 0;
+            until = now + (demo ? 1500 + R() * 1500 : 7000 + R() * 9000);   // the quiet stretch: 7–16 s
+          }
+        }
+        if (phase === 'burst') {
+          const x = (now - start) / dur;
+          let e = Math.min(1, x / (instant ? .01 : .2)) * Math.min(1, (1 - x) / .3);   // bloom in (hover: at once), hang, fall away
+          e = e * e * (3 - 2 * e);
+          if (now >= nextRoll) {                                       // a hard cut every 90–240 ms
+            nextRoll = now + 90 + R() * 150;
+            U.cut.value = .25 + R() * .55;
+            flick = .55 + .45 * R();
+            cut(now);
+          }
+          env = e * peak;
+          U.amt.value = cutMode === 0 ? Math.max(.35, env) * flick : 0;
+          U.mode.value = Math.max(0, cutMode);
+        } else {
+          // almost nothing: very rarely a split-second flicker
+          if (now > microUntil + 400 && R() < .0012) microUntil = now + 50 + R() * 90;
+          env = 0;
+          U.amt.value = now < microUntil ? .14 : 0;
+        }
+        U.ascii.value = 0; U.thermal.value = 0;
+        return Math.max(U.amt.value, U.fAmt.value, U.mode.value > 0 ? 1 : 0);
+      }
+      function hide() { if (hudOn) { ctx.clearRect(0, 0, hud.width, hud.height); hudOn = false; } }
+      return { dbg: () => ({ F: { ...F }, phase, until, cutMode, overBust: overBust(F.x, F.y), rect: bustRect(), lb: document.body.classList.contains('lb-open') }), jerk, level: () => Math.max(U.amt.value, U.fAmt.value, U.mode.value > 0 ? 1 : 0), update, drawHud, hide, resize(w, h, d) { U.res.value.set(w, h); U.dpr.value = d; } };
+    })();
+    window.__gx = GX;
+    { const r = rtC; GX.resize(r.width, r.height, Math.min(devicePixelRatio, 2)); }
+    // ===== /GLITCH TEST =================================================
+
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const clock = new THREE.Clock();
     const look = { x: 0, y: 0 };      // eased cursor / idle-sway rotation
     let introFade = 0, lastFrame = 0, tagTick = 0;
     renderer.setAnimationLoop(() => {
-      if (document.body.classList.contains('lb-open')) return;   // hidden behind a lightbox
+      if (document.body.classList.contains('lb-open')) { GX.hide(); return; }   // hidden behind a lightbox
       const t = clock.getElapsedTime();
       const idle = performance.now() - lastMove > 2500;
       const tx = idle ? Math.sin(t * 0.4) * 0.45 : target.x * 0.6;
@@ -2129,6 +2642,7 @@
       const now = performance.now(), dt = Math.min(0.1, (now - (lastFrame || now)) / 1000); lastFrame = now;
       updateGallery(now, dt);
       placeCamera();
+      const gxLevel = GX.update(now); GX.jerk(true);   // glitch: the bust snaps to a new pose on each cut
       if (FX === 'wheel') {
         if (introStart === null && introFade < 1) introFade = 1;
         updateWheel(now, dt, look.y, look.x);
@@ -2141,10 +2655,207 @@
         if (slots[from]) renderBust(from, rtA);
         if (sp > 0) renderBust(to, rtB);
       }
-      renderer.setRenderTarget(null);
-      renderer.render(postScene, postCam);
+      const gxOn = gxLevel > 0.001;
+      if (gxOn) {
+        const vis = G.group.visible;
+        renderer.setRenderTarget(rtM); renderer.setClearColor(0x000000, 0); renderer.clear();
+        scene.overrideMaterial = gxOcc; pivot.visible = false; renderer.render(scene, camera);
+        renderer.autoClear = false;
+        scene.overrideMaterial = gxWhite; pivot.visible = true; G.group.visible = false; renderer.render(scene, camera);
+        renderer.autoClear = true; scene.overrideMaterial = null; G.group.visible = vis;
+        renderer.setRenderTarget(rtC);
+        renderer.setClearColor(0x000000, 0);
+        renderer.clear();
+        renderer.render(postScene, postCam);
+        renderer.setRenderTarget(null);
+        renderer.render(gxScene, postCam);
+      } else {
+        renderer.setRenderTarget(null);
+        renderer.render(postScene, postCam);
+      }
+      GX.drawHud(now); GX.jerk(false);
       if (introFade > .99 && (++tagTick % 15 === 0 || tagY < 0)) placeTagline();
     });
+  </script>
+  <script>
+  /* ── HOVER HUD: tracking box + tag + description on everything clickable, site-wide (pointer devices) ── */
+  (function () {
+    if (!matchMedia('(hover: hover)').matches) return;
+    const H = document.createElement('div'); H.id = 'hudtag'; H.setAttribute('aria-hidden', 'true');
+    H.innerHTML = '<div class="hb"><i></i><i></i><i></i><i></i><b></b></div><svg><line/></svg><div class="ht"><span class="n"></span><span class="d"></span><span class="c"></span></div>';
+    document.body.appendChild(H);
+    const hb = H.querySelector('.hb'), ln = H.querySelector('line'), ht = H.querySelector('.ht'),
+          tn = ht.querySelector('.n'), td = ht.querySelector('.d'), tc = ht.querySelector('.c');
+    const theme = () => document.documentElement.classList.contains('gold') ? 'gold' : document.documentElement.classList.contains('light') ? 'light' : 'dark';
+    const T = [
+      ['.reel',      'REEL',      () => 'WATCH THE SHOWREEL'],
+      ['.studio',    'CAMPAIGNS', () => 'DRGNFLEYE PROJECT ARCHIVE'],
+      ['.about',     'ABOUT',     () => 'BIO · SELECTED CLIENTS'],
+      ['.theme-btn', 'BG-SWITCH', () => 'SWITCH BACKGROUND TO ' + ({ dark: 'WHITE', light: 'GOLD', gold: 'BLACK' })[theme()]],
+      ['.mail-btn',  'CONTACT',   () => 'START A PROJECT · SAY HELLO'],
+      ['a[href*="instagram"]', 'INSTAGRAM', () => '@DAVIDMAXWELL.WORK · NEW TAB'],
+      ['a[href*="linkedin"]',  'LINKEDIN',  () => 'DAVID MAXWELL · NEW TAB'],
+      ['.lightbox .back', 'INDEX', () => 'BACK TO THE PROJECT INDEX'],
+      ['.lightbox .close, .about-close', 'CLOSE', () => 'BACK TO THE HOMEPAGE'],
+    ];
+    const tagOf = el => T.find(t => el.matches(t[0]));
+    let cur = null, raf = 0, t0 = 0;
+    // the pointer: where it is now, and a short trail so we know which way it came in from
+    const M = { x: -1, y: -1 }, trail = [];
+    addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      M.x = e.clientX; M.y = e.clientY; const t = performance.now();
+      trail.push({ x: M.x, y: M.y, t }); while (trail.length && t - trail[0].t > 160) trail.shift();
+    }, { passive: true, capture: true });
+    const clamp = (v, a) => Math.max(-a, Math.min(a, v));
+    function place() {
+      if (!cur) return;
+      const r = cur.el.getBoundingClientRect();
+      if (!r.width || getComputedStyle(cur.el).opacity < .1) { hide(); return; }
+      const now = performance.now(), k = Math.min(1, (now - t0) / 160), e = 1 - Math.pow(1 - k, 3);
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      // drift with the cursor while hovering: the box a little, the label more (parallax)
+      const tx = M.x < 0 ? 0 : M.x - cx, ty = M.y < 0 ? 0 : M.y - cy;
+      cur.bx += (clamp(tx * .12, 7) - cur.bx) * .2; cur.by += (clamp(ty * .12, 5) - cur.by) * .2;
+      cur.lx += (clamp(tx * .3, 18) - cur.lx) * .14; cur.ly += (clamp(ty * .3, 12) - cur.ly) * .14;
+      // brackets fly in from the side the cursor arrived from, and snap tight
+      const pad = 7 + (1 - e) * 12, fx = -cur.vx * 26 * (1 - e), fy = -cur.vy * 26 * (1 - e);
+      const x0 = r.left - pad + cur.bx + fx, y0 = r.top - pad + cur.by + fy, w = r.width + pad * 2, h = r.height + pad * 2;
+      Object.assign(hb.style, { left: x0 + 'px', top: y0 + 'px', width: w + 'px', height: h + 'px' });
+      // the label opens on the side the cursor came from (flipped if that would run off screen); the leader grows out
+      const sx = cur.sx, sy = cur.sy;
+      const ax = sx > 0 ? x0 + w : x0, ay = sy > 0 ? y0 + h : y0, L = 22 * e;
+      const lx = ax + sx * L + cur.lx * e, ly = ay + sy * L + cur.ly * e;
+      ln.setAttribute('x1', ax); ln.setAttribute('y1', ay); ln.setAttribute('x2', lx); ln.setAttribute('y2', ly);
+      H.classList.toggle('r', sx < 0);
+      const lw = ht.offsetWidth, lh = ht.offsetHeight;
+      ht.style.left = (sx > 0 ? lx + 4 : lx - 4 - lw) + 'px';
+      ht.style.top = (sy > 0 ? ly - 2 : ly - lh + 2) + 'px';
+      ht.style.opacity = Math.min(1, k * 1.6);
+      tc.textContent = 'X0 ' + Math.round(M.x < 0 ? cx : M.x) + '  Y0 ' + Math.round(M.y < 0 ? cy : M.y);   // live cursor read-out
+      raf = requestAnimationFrame(place);
+    }
+    // which way did the cursor come in? → unit vector of travel, and the label side (the side it came from)
+    function arrival(r) {
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+      let vx = 0, vy = 0;
+      if (trail.length > 1) { vx = trail[trail.length - 1].x - trail[0].x; vy = trail[trail.length - 1].y - trail[0].y; }
+      if (Math.hypot(vx, vy) < 3) { vx = cx - M.x; vy = cy - M.y; }            // barely moving: use where it sits on the button
+      const m = Math.hypot(vx, vy) || 1; vx /= m; vy /= m;
+      const inward = (c, size) => c < size / 2 ? 1 : -1;
+      let sx, sy;
+      if (Math.abs(vx) >= Math.abs(vy)) { sx = vx > 0 ? -1 : 1; sy = Math.abs(vy) > .25 ? (vy > 0 ? -1 : 1) : inward(cy, innerHeight); }
+      else { sy = vy > 0 ? -1 : 1; sx = Math.abs(vx) > .25 ? (vx > 0 ? -1 : 1) : inward(cx, innerWidth); }
+      // keep the label on screen: flip a side that would run off the edge
+      const lw = Math.max(ht.offsetWidth, 180), lh = Math.max(ht.offsetHeight, 44);
+      if (sx > 0 && r.right + 40 + lw > innerWidth - 6) sx = -1;
+      if (sx < 0 && r.left - 40 - lw < 6) sx = 1;
+      if (sy > 0 && r.bottom + 36 + lh > innerHeight - 6) sy = -1;
+      if (sy < 0 && r.top - 36 - lh < 6) sy = 1;
+      return { vx, vy, sx, sy };
+    }
+    let gen = 0;
+    function typeOn(el, text, delay) {   // the tag types on, glitch-style
+      el.textContent = ''; const g = gen;
+      setTimeout(function step(i) { if (g !== gen) return; el.textContent = text.slice(0, i) + (i < text.length ? '▌' : '');
+        if (i < text.length) setTimeout(() => step(i + 2), 18); }, delay, 1);
+    }
+    // ── everything clickable on the site gets the HUD. Hand-written tags above; the rest are built from the
+    //    element itself (its aria-label / title / text / link target).
+    const SEL = 'a[href], button, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], summary, label[for], select, '
+      + 'input[type="button"], input[type="submit"], input[type="reset"], input[type="checkbox"], input[type="radio"], input[type="file"], [data-project]';
+    function clickableOf(t) {
+      if (!t || t.nodeType !== 1 || H.contains(t)) return null;
+      let c = t.closest(SEL);
+      if (!c) {                                  // custom clickables: the outermost element of a cursor:pointer run
+        let x = t, top = null;
+        while (x && x !== document.body && x.nodeType === 1) { if (getComputedStyle(x).cursor === 'pointer') top = x; else if (top) break; x = x.parentElement; }
+        c = top;
+      }
+      if (!c || c === document.body || c === document.documentElement) return null;
+      if (c.disabled) return null;
+      if (c.matches('canvas, iframe')) return null;   // the bust + ring have their own HUD; CAMPAIGNS has its own site inside
+      const r = c.getBoundingClientRect();
+      if (!r.width || !r.height || r.width * r.height > innerWidth * innerHeight * .45) return null;   // full-page click areas: no box
+      const cs = getComputedStyle(c); if (cs.visibility === 'hidden' || +cs.opacity < .1) return null;
+      return c;
+    }
+    const up = v => String(v || '').replace(/\s+/g, ' ').trim().toUpperCase();
+    function slug(v, n) {
+      const w = up(v).replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ').filter(Boolean).slice(0, n || 2).join('-');
+      return w.slice(0, 22);
+    }
+    function labelOf(el) {
+      const img = el.querySelector && el.querySelector('img[alt]');
+      return el.getAttribute('aria-label') || el.getAttribute('title') || (el.dataset && el.dataset.project && img && img.alt)
+        || (el.innerText || '').split('\n').map(x => x.trim()).filter(Boolean)[0] || (img && img.alt) || el.value || (el.dataset && el.dataset.project) || '';
+    }
+    function info(el) {
+      const t = tagOf(el); if (t) return [t[1], t[2]()];
+      const lab = labelOf(el), tag = el.tagName;
+      const href = tag === 'A' ? el.getAttribute('href') || '' : '';
+      const kind = tag === 'A' ? 'LINK' : tag === 'SELECT' ? 'MENU' : tag === 'INPUT' ? up(el.type) : 'BUTTON';
+      let name = slug(lab) || kind, d = '';
+      if (/^mailto:/i.test(href)) d = 'EMAIL ' + up(href.slice(7).split('?')[0]);
+      else if (/^tel:/i.test(href)) d = 'CALL ' + href.slice(4);
+      else if (el.hasAttribute && el.hasAttribute('download')) d = 'DOWNLOAD FILE';
+      else if (/^https?:/i.test(href) && el.host && el.host !== location.host) d = 'OPENS ' + up(el.host.replace(/^www\./, '')) + (el.target === '_blank' ? ' · NEW TAB' : '');
+      else if (el.dataset && el.dataset.project && !/BUTTON|TAB/.test(el.getAttribute('role') || '')) d = 'OPEN PROJECT · ' + up(lab || el.dataset.project);
+      else if ((el.type === 'submit' && el.form) || el.matches('.iq-send, .a2-send, #contact-send')) d = el.matches('.pw-go') ? 'ENTER THE SITE' : 'SEND YOUR MESSAGE';
+      else if (lab && up(lab) !== name.replace(/-/g, ' ')) d = up(lab);
+      else d = kind === 'LINK' ? 'GO TO ' + up(lab || 'PAGE') : 'TAP TO ' + (up(lab) || 'ACTIVATE');
+      if (d.length > 60) d = d.slice(0, 58) + '…';
+      return [name, d];
+    }
+    // light backgrounds get the black HUD: the first solid background behind the element decides
+    function onLight(el) {
+      for (let x = el.parentElement; x && x.nodeType === 1; x = x.parentElement) {   // what's around it, not its own fill
+        const m = getComputedStyle(x).backgroundColor.match(/[\d.]+/g);
+        if (m && (m.length < 4 || +m[3] > .5)) return (.299 * m[0] + .587 * m[1] + .114 * m[2]) / 255 > .62;
+      }
+      return theme() !== 'dark';
+    }
+    function show(el) {
+      const d = info(el); if (!d) return;
+      gen++;
+      tn.textContent = d[0] + '-000'; td.textContent = d[1];   // measure the label at full size for the side check
+      const r = el.getBoundingClientRect();
+      cur = Object.assign({ el, bx: 0, by: 0, lx: 0, ly: 0 }, arrival(r)); t0 = performance.now();
+      typeOn(tn, d[0] + '-' + (100 + Math.floor(Math.random() * 900)), 0);
+      typeOn(td, d[1], 90);
+      H.classList.toggle('dk', onLight(el));
+      H.classList.add('on'); cancelAnimationFrame(raf); place();
+      const txt = (el.innerText || '').trim();
+      if (txt && txt.length <= 32 && !el.querySelector('img, video, canvas')) { el.classList.remove('hud-flick'); void el.offsetWidth; el.classList.add('hud-flick'); }
+    }
+    function hide() { cur = null; gen++; cancelAnimationFrame(raf); H.classList.remove('on'); }
+    const logo = null, overLogo = () => false;
+    // one place decides what's under the pointer: on move, and after a scroll slides new things beneath it
+    let lastPick = 0, hideT = 0, swapT = 0;
+    function pick(x, y, target, settle) {
+      let el = clickableOf(target || document.elementFromPoint(x, y));
+      if (!el && overLogo(x, y)) el = logo;
+      if (el) {
+        clearTimeout(hideT);
+        if (cur && cur.el === el) { clearTimeout(swapT); return; }
+        clearTimeout(swapT);
+        if (settle && cur) swapT = setTimeout(() => { if (M.x >= 0) pick(M.x, M.y); }, 110);   // a list sliding under a still pointer: wait for it to settle
+        else show(el);
+      } else if (cur) { clearTimeout(hideT); hideT = setTimeout(() => { const again = M.x >= 0 && clickableOf(document.elementFromPoint(M.x, M.y)); if (!again && !overLogo(M.x, M.y)) hide(); else if (again && (!cur || cur.el !== again)) show(again); }, 90); }   // gaps between rows don't blink it off
+    }
+    addEventListener('pointerover', e => { if (e.pointerType !== 'touch') pick(e.clientX, e.clientY, e.target); }, { passive: true, capture: true });
+    addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      const now = performance.now(); if (now - lastPick < 60) return; lastPick = now;   // the logo (by position) + safety net
+      pick(e.clientX, e.clientY, e.target);
+    }, { passive: true });
+    document.addEventListener('pointerleave', hide);
+    addEventListener('blur', hide);
+    let scrollT = 0;
+    addEventListener('scroll', () => { if (!cur) return; cancelAnimationFrame(scrollT); scrollT = requestAnimationFrame(() => { if (M.x >= 0) pick(M.x, M.y, null, true); }); }, { passive: true, capture: true });
+    addEventListener('click', e => { if (cur && cur.el.contains(e.target)) setTimeout(() => { if (cur) show(cur.el); else if (M.x >= 0) pick(M.x, M.y); }, 40); }, true);   // text that changes on click (e.g. the switch)
+    document.addEventListener('animationend', e => { if (e.target.classList) e.target.classList.remove('hud-flick'); }, true);
+  })();
   </script>
 </body>
 </html>
