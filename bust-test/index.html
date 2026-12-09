@@ -538,9 +538,10 @@
       position: absolute; z-index: 3; top: var(--pad-y); right: calc(var(--pad-x) + clamp(20px, 1.8vw, 35px) + 12px + clamp(10px, 1vw, 18px));
       height: calc(clamp(20px, 1.8vw, 35px) + 12px); display: none; align-items: center; gap: .45em;
       background: none; border: 0; padding: 0 6px; cursor: pointer; color: var(--orange);
-      font: 700 clamp(12px, 1vw, 17px)/1 var(--helv); letter-spacing: .06em; transition: opacity .2s;
+      font: 700 calc(clamp(20px, 1.8vw, 35px) / .71)/1 var(--helv); letter-spacing: .02em; transition: opacity .2s;   /* capitals as tall as the X (cap height ≈ .71em) */
     }
-    .lightbox .back svg { width: .8em; height: .8em; flex: none; }
+    .lightbox .back svg { width: .71em; height: .71em; flex: none; margin-top: -.02em; }
+    .lightbox .back span { position: relative; top: .055em; }   /* sit the capitals level with the X */
     .lightbox .back:hover { opacity: .6; }
     .lightbox.in-project .back { display: inline-flex; }
     @media (prefers-reduced-motion: reduce) {
@@ -635,7 +636,7 @@
   </div>
 
   <div class="lightbox" id="reel" role="dialog" aria-modal="true" aria-label="Reel">
-    <button class="back" type="button" aria-label="Back to the project index"><svg viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="3" y="0" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="0" y="3" width="7" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/></svg>INDEX</button>
+    <button class="back" type="button" aria-label="Back to the project index"><svg viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="3" y="0" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="0" y="3" width="7" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/></svg><span>INDEX</span></button>
     <button class="close" type="button" aria-label="Close"><svg viewBox="0 0 5 5" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></svg></button>
     <div class="frame">
       <video src="../reel/dm-reel.mp4" poster="../reel/dm-reel-poster.jpg" controls playsinline preload="none"></video>
