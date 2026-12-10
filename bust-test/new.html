@@ -1160,6 +1160,8 @@
     }
     setTimeout(revealText, 12000);
   </script>
+  <script src="gallery/gallery.js"></script>
+  <script>window.DM_PHOTOS = window.DM_GALLERY;</script>
   <script src="gallery-brands/gallery.js"></script>
   <script type="module">
     import * as THREE from 'three';
@@ -1655,7 +1657,13 @@
     // Click the bust → page copy fades, the bust stays, and the images whirl up around it in a
     // tornado that slows and settles into a slow ring of curved cards. Drag / scroll spins the
     // ring; a card opens the viewer (below). The X (or Esc) sends everything back.
-    const GAL = window.DM_GALLERY || [];
+    // two ring sets: client logos (open their DRGNFLEYE project) and the photo/video gallery (opens the viewer);
+    // the colour square flips between them
+    const SETS = {
+      brands: { list: window.DM_GALLERY || [], dir: 'gallery-brands', ext: 'png', logos: true },
+      photos: { list: window.DM_PHOTOS || [], dir: 'gallery', ext: 'jpg', logos: false },
+    };
+    let SET = SETS.brands, GAL = SET.list;
     const texLoader = new THREE.TextureLoader();
     const clamp01 = (x) => Math.max(0, Math.min(1, x));
     const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -1685,7 +1693,7 @@
     }
     const thumbTex = [], fullTex = [];
     function tex(list, i, dir) {
-      if (!list[i]) { const t = texLoader.load(`gallery-brands/${dir}/${GAL[i].id}.png`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
+      if (!list[i]) { const t = texLoader.load(`${SET.dir}/${dir}/${GAL[i].id}.${SET.ext}`); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; list[i] = t; }
       return list[i];
     }
     // videos: the ring plays a small muted loop on the card (poster until it starts)
@@ -1701,7 +1709,7 @@
     function attachLoop(mat, i) {
       let L = loopVids[i];
       if (!L) {
-        const v = makeVideo(`gallery-brands/video/${GAL[i].id}-loop.mp4`, true);
+        const v = makeVideo(`${SET.dir}/video/${GAL[i].id}-loop.mp4`, true);
         L = loopVids[i] = { v, tex: videoTex(v), mats: [] };
         v.addEventListener('playing', () => L.mats.forEach(m => { m.map = L.tex; m.needsUpdate = true; }), { once: true });
         v.play().catch(() => {});
@@ -1750,7 +1758,7 @@
           const w = cardH * Math.max(0.62, Math.min(1.9, a)), key = w.toFixed(3);
           geo = geos[key] || (geos[key] = curvedPlane(w, cardH, RING.R, 'y'));
         }
-        const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, img, 'thumb'), side: THREE.DoubleSide, transparent: true, opacity: 0, toneMapped: false, depthWrite: true, alphaTest: .02 });   // logos: white ink on a clear card
+        const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, img, 'thumb'), side: THREE.DoubleSide, transparent: true, opacity: 0, toneMapped: false, depthWrite: true, alphaTest: SET.logos ? .02 : 0 });   // logos: white ink on a clear card
         if (GAL[img].video) attachLoop(mat, img);
         const mesh = new THREE.Mesh(geo, mat);
         const pivot = new THREE.Group(); pivot.add(mesh); G.group.add(pivot);
@@ -1858,11 +1866,12 @@
         const facing = (Math.cos(rot) + 1) / 2;
         let b = 0.32 + 0.68 * facing;
         // logos: white (black on the white theme), turning red under the cursor
-        if (G.hover === c) c.mat.color.copy(LOGO_RED);
+        if (!SET.logos) c.mat.color.setScalar(G.hover === c ? Math.min(1.15, b + 0.25) : b);
+        else if (G.hover === c) c.mat.color.copy(LOGO_RED);   // logos: white (black on the white theme), turning red under the cursor
         else if (document.documentElement.classList.contains('light')) c.mat.color.setScalar(0.06 + 0.25 * (1 - facing));
         else c.mat.color.setScalar(b);
         c.mat.opacity = op;
-        c.mat.transparent = true;
+        c.mat.transparent = SET.logos || op < 0.999;
       }
     }
 
@@ -1913,7 +1922,10 @@
       let hit = null;
       if (G.state === 'on' && !overUI(e)) hit = pick(e, cardMeshes());
       G.hover = hit ? hit.object.userData.card : null;
-      document.documentElement.classList.toggle('bust-hover', !!hit);   // pointer cursor over a photo
+      const t = performance.now();
+      if (!hit && !overUI(e) && t - (G.bustPickT || 0) > 60) { G.bustPickT = t; G.onBust = !!pick(e, currentBust()); }
+      if (hit || overUI(e)) G.onBust = false;
+      document.documentElement.classList.toggle('bust-hover', !!hit || G.onBust);   // pointer cursor over a photo or the bust
     });
     addEventListener('pointerup', (e) => {
       const d = downAt; downAt = null;
@@ -1922,7 +1934,9 @@
       const isDrag = moved > TAP || (d && performance.now() - d.t > 450 && moved > 3);
       if (G.drag) { if (isDrag) G.vel = Math.max(-3, Math.min(3, G.drag.v)); G.drag = null; }
       if (!d || isDrag || d.coasting || document.body.classList.contains('lb-open') || overUI(e)) return;
-      if (G.state === 'on') { const h = pick(e, cardMeshes()); if (h) burst(h.object.userData.card.img); }
+      const h = G.state === 'on' ? pick(e, cardMeshes()) : null;
+      if (h) burst(h.object.userData.card.img);
+      else if (pick(e, currentBust())) document.querySelector('.about').click();   // the bust opens About
     });
     addEventListener('pointercancel', () => { G.drag = null; downAt = null; });
     addEventListener('wheel', (e) => {
@@ -1967,21 +1981,25 @@
       function build() {
         if (V.items.length) return;
         GAL.forEach((g, i) => {
-          const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, i, 'thumb'), toneMapped: false, transparent: true });
-          if (document.documentElement.classList.contains('light')) mat.color.setScalar(0.06);
+          const mat = new THREE.MeshBasicMaterial({ map: tex(thumbTex, i, 'thumb'), toneMapped: false, transparent: SET.logos });
+          if (SET.logos && document.documentElement.classList.contains('light')) mat.color.setScalar(0.06);
           const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
           const pivot = new THREE.Group(); pivot.add(mesh); vs.add(pivot);
           mesh.userData.i = i;
           V.items.push({ mat, mesh, pivot, full: false });
         });
         layout();
-        addEventListener('resize', () => { if (V.open) layout(); });
+        if (!V.resizeOn) { V.resizeOn = true; addEventListener('resize', () => { if (V.open) layout(); }); }
+      }
+      function reset() {                                    // the ring swapped sets: drop the old items
+        V.items.forEach(it => { vs.remove(it.pivot); it.mesh.geometry.dispose(); it.mat.dispose(); if (it.video) { it.video.pause(); it.video.removeAttribute('src'); } });
+        V.items = []; V.f = V.target = 0;
       }
       function sharpen(i) {                                 // swap the thumbnail for the full image
         const it = V.items[i]; if (!it || it.full) return; it.full = true;
-        texLoader.load(`gallery-brands/full/${GAL[i].id}.png`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
+        texLoader.load(`${SET.dir}/full/${GAL[i].id}.${SET.ext}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
         if (GAL[i].video) {                                  // the full video, with sound; plays when it's at the front
-          it.video = makeVideo(`gallery-brands/video/${GAL[i].id}.mp4`, false);
+          it.video = makeVideo(`${SET.dir}/video/${GAL[i].id}.mp4`, false);
           it.vtex = videoTex(it.video);
           it.video.addEventListener('playing', () => { it.playing = true; it.mat.map = it.vtex; it.mat.needsUpdate = true; tick(); });
         }
@@ -2157,8 +2175,29 @@
         else return;
         e.preventDefault(); e.stopImmediatePropagation();
       }, true);
-      return { open, close };
+      return { open, close, reset };
     })();
+
+    // colour square → swap the ring between the client logos and the photo/video gallery:
+    // the cards blow out, the new set tornadoes in
+    function swapRing(name) {
+      if (G.state !== 'on') { clearTimeout(swapRing.t); swapRing.t = setTimeout(() => swapRing(name), 300); return; }
+      G.state = 'busy'; G.hover = null; document.documentElement.classList.remove('bust-hover');
+      outTo(1, 700);
+      setTimeout(() => {
+        const geos = new Set();
+        G.cards.forEach(c => { G.group.remove(c.pivot); geos.add(c.mesh.geometry); c.mat.dispose(); });
+        geos.forEach(g => g.dispose());
+        G.cards = [];
+        loopVids.forEach(L => { if (L) { L.v.pause(); L.v.removeAttribute('src'); L.tex.dispose(); } }); loopVids.length = 0;
+        [thumbTex, fullTex].forEach(a => { a.forEach(t => t && t.dispose()); a.length = 0; });
+        Viewer.reset();
+        SET = SETS[name]; GAL = SET.list;
+        G.out = 0; G.outA = null; G.anim = null; G.state = 'off';
+        startGallery();
+      }, reduced ? 0 : 720);
+    }
+    document.querySelector('.theme-btn').addEventListener('click', () => swapRing(SET === SETS.brands ? 'photos' : 'brands'));
     if (dbg.has('debug')) window.__dm = { G, Viewer, pickAt: (x, y) => { const h = pick({ clientX: x, clientY: y }, cardMeshes()); return h ? h.object.userData.card.img : null; } };
 
     // ===== GLITCH TEST ==================================================
