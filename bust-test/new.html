@@ -833,14 +833,14 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=5';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=6';
       const link = document.querySelector('.studio');
-      link.addEventListener('click', (e) => {
-        e.preventDefault();
+      // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
+      const openStudio = (project) => {
         const wrap = document.createDocumentFragment();
         const f = document.createElement('iframe');
-        f.title = 'DRGNFLEYE — project index';
-        f.src = STUDIO_URL;
+        f.title = project == null ? 'DRGNFLEYE — project index' : 'DRGNFLEYE — project';
+        f.src = project == null ? STUDIO_URL : STUDIO_URL.replace('view=index', 'view=project&p=' + project);
         f.allow = 'autoplay; fullscreen';
         f.addEventListener('load', () => setTimeout(() => f.classList.add('ready'), 250));
         const spin = document.createElement('div');
@@ -848,7 +848,9 @@
         spin.innerHTML = wink3D(WINK_SVG);
         wrap.append(f, spin);
         Lightbox.open(link, wrap, 16 / 9, 'DRGNFLEYE campaigns', 'site');
-      });
+      };
+      link.addEventListener('click', (e) => { e.preventDefault(); openStudio(); });
+      window.openCampaign = (p) => { document.documentElement.classList.add('cta-done'); openStudio(p); };
     })();
 
     // theme square cycles: black → white → gold → black (remembered for next visit)
@@ -1796,6 +1798,8 @@
     }
     function burst(img) {
       if (G.state !== 'on') return;
+      // client logos open their DRGNFLEYE project in the CAMPAIGNS window (the ring stays put behind it)
+      if (GAL[img] && GAL[img].p != null && window.openCampaign) { G.hover = null; window.openCampaign(GAL[img].p); return; }
       G.state = 'busy'; G.hover = null;
       document.documentElement.classList.remove('bust-hover');
       // whirl up into the tornado and blow every photo off screen, then open the viewer;
