@@ -5,7 +5,7 @@ window.DM_GALLERY = [
   {"id": "b003", "w": 1200, "h": 1500, "t": "Amazon Music"},
   {"id": "b004", "w": 1200, "h": 1500, "t": "Los Angeles Rams"},
   {"id": "b005", "w": 1200, "h": 1500, "t": "Luka Dončić Foundation"},
-  {"id": "b006", "w": 1200, "h": 1500, "t": "All-Star Weekend"},
+  {"id": "b006", "w": 1200, "h": 1500, "t": "NBA All-Star Weekend"},
   {"id": "b007", "w": 1200, "h": 1500, "t": "Netflix"},
   {"id": "b008", "w": 1200, "h": 1500, "t": "Airbnb Experiences"},
   {"id": "b009", "w": 1200, "h": 1500, "t": "UnitedMasters"},
