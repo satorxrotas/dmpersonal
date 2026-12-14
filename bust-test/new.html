@@ -128,8 +128,8 @@
     .action .px-diag { width: .7em; height: .7em; flex: none; margin-bottom: .05em; }   /* cap height */
     .reel   { left: calc(1.1 * var(--u)); top: calc(11.2 * var(--u)); }
     .studio { right: calc(1.1 * var(--u)); top: calc(11.2 * var(--u)); }
-    .reel, .studio { color: #fff; }   /* stand clear of the red name and the bust */
-    html.light .reel, html.light .studio { color: #000; }
+    .reel, .studio, .stage > .about { color: #fff; }   /* stand clear of the red name and the bust */
+    html.light .reel, html.light .studio, html.light .stage > .about { color: #000; }
     .about  { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u)); }
     .stage { --btn: calc(1.3 * var(--u)); }
     .tg-arrow { display: inline-block; width: 1.1em; height: .7em; vertical-align: .05em; margin: 0 .1em; }   /* drawn: the font has no arrow glyph */
@@ -267,8 +267,33 @@
     .stage > .theme-btn {
       --sz: calc(var(--btn) * .92);   /* same box as the social icons, so centres line up */
       position: absolute; z-index: 3; bottom: calc(1.6 * var(--u));
-      left: calc(50% - var(--sz) / 2); width: var(--sz); height: var(--sz);
+      right: calc(1.1 * var(--u)); width: var(--sz); height: var(--sz);   /* bottom-right, on its own */
     }
+    /* WORK ⟷ PLAY switch: centred on the bottom line */
+    .wp {
+      position: absolute; z-index: 3; left: 50%; transform: translateX(-50%); bottom: calc(1.4 * var(--u));
+      display: flex; align-items: center; gap: calc(var(--btn) * .7); color: #fff;
+      font: 700 calc(var(--btn) * .78)/1 var(--helv); letter-spacing: .01em;
+    }
+    .wp-l { cursor: pointer; transition: opacity .25s; user-select: none; }
+    .wp-sw {
+      --h: calc(var(--btn) * 1.7); position: relative; width: calc(var(--h) * 1.95); height: var(--h); border-radius: 999px;
+      border: 0; padding: 0; cursor: pointer; background: var(--red); transition: filter .2s;
+    }
+    .wp-knob {
+      position: absolute; top: 50%; left: calc(var(--h) * .09); width: calc(var(--h) * .82); height: calc(var(--h) * .82); border-radius: 50%;
+      background: #0b0b0b; transform: translateY(-50%); transition: left .35s cubic-bezier(.6, .05, .25, 1.2);
+    }
+    .wp-sw[aria-checked="true"] .wp-knob { left: calc(100% - var(--h) * .91); }
+    .wp-sw:hover { filter: brightness(1.12); }
+    .wp .wp-play, .wp.play .wp-work { opacity: .45; }
+    .wp.play .wp-play { opacity: 1; }
+    html.light .wp { color: #000; }
+    html.light .wp-knob { background: #fff; }
+    html.gold .wp-knob { background: #f8931d; }
+    /* About: the social icons live here now, bottom-right */
+    .ed-social { position: fixed; right: clamp(14px, 1.6vw, 28px); bottom: clamp(14px, 1.6vw, 28px); z-index: 40; color: #fff; --btn: clamp(15px, 1.3vw, 24px); }
+    @media (max-width: 760px) { .about-lb .ed-social { position: fixed; flex-direction: column; right: 12px; bottom: auto; top: 34%; --btn: 17px; } }   /* phones: the bottom corners hold client names */
     .theme-btn span {
       display: block; width: clamp(15px, 1.3vw, 24px); height: clamp(15px, 1.3vw, 24px);
       background: var(--red); animation: sq-blink 4.5s ease-in-out infinite;
@@ -451,9 +476,9 @@
       html, body { height: 100%; overflow: hidden; overscroll-behavior: none; }
       .page { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; padding: 14px 14px max(22px, env(safe-area-inset-bottom)); }
       .stage {
-        width: auto; height: 100%; display: grid; grid-template-columns: 1fr 1fr;
+        width: auto; height: 100%; display: grid; grid-template-columns: 1fr auto 1fr;
         grid-template-rows: auto auto minmax(0, 1fr) auto;
-        grid-template-areas: "logo logo" "reel camp" "space space" "about social";   /* tagline sits in the gap above the bust */
+        grid-template-areas: "logo logo logo" "reel . camp" "space space space" "about wp theme";   /* tagline sits in the gap above the bust */
         justify-items: center; align-items: end;
       }
       .wordmark, .action, .tagline, .social { position: static; width: auto; }
@@ -477,8 +502,9 @@
       .bust { position: absolute; inset: -14px -14px calc(-1 * max(22px, env(safe-area-inset-bottom))); margin: 0; z-index: 2; pointer-events: auto; touch-action: none; }
       .studio { grid-area: camp; justify-self: end; margin-top: clamp(10px, 2vh, 20px); }
       .about  { grid-area: about; justify-self: start; }
-      .social { grid-area: social; justify-self: end; gap: 12px; margin-bottom: .25em; }
-      .stage > .theme-btn { position: static; grid-row: 4; grid-column: 1 / -1; justify-self: center; margin-bottom: .25em; }
+      .stage > .theme-btn { position: static; grid-area: theme; justify-self: end; margin-bottom: .25em; }
+      .wp { position: static; grid-area: wp; transform: none; gap: 8px; font-size: 12px; }
+      .ed-social { gap: 16px; }
       .about-body { font-size: clamp(10px, 2.9vw, 13px); }
     }
 
@@ -622,13 +648,9 @@
 
       <a class="action studio" data-in="right" style="--d:.65s" href="https://satorxrotas.github.io/drgnfleyetest/" aria-haspopup="dialog">CAMPAIGNS<svg class="px-diag" viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="1" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/></svg></a>
 
-      <button class="action about" type="button" data-in="left" style="--d:.8s" aria-haspopup="dialog" aria-controls="about">ABOUT<svg class="px-diag" viewBox="0 0 7 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="5" y="0" width="1" height="1"/><rect x="6" y="0" width="1" height="1"/><rect x="6" y="1" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="4" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="1" y="5" width="1" height="1"/><rect x="0" y="6" width="1" height="1"/></svg></button>
-      <nav class="social" data-in="right" style="--d:.9s" aria-label="Social">
-        <a href="https://www.instagram.com/davidmaxwell.work/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.4" fill="currentColor"/></svg></a>
-        <a href="https://www.linkedin.com/in/david-maxwell-bb79314b/" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="li-cut"><rect x="1.5" y="1.5" width="21" height="21" rx="3.5" fill="#fff"/><g fill="#000"><rect x="5.3" y="9.6" width="3.1" height="9.1"/><circle cx="6.85" cy="6.5" r="1.8"/><path d="M10.7 9.6h3v1.3c.5-.9 1.6-1.6 3.1-1.6 2.6 0 3.1 1.7 3.1 4v5.4h-3.1v-4.8c0-1.1 0-2.5-1.6-2.5s-1.8 1.2-1.8 2.4v4.9h-3.1z"/></g></mask></defs><rect x="1.5" y="1.5" width="21" height="21" rx="3.5" fill="currentColor" mask="url(#li-cut)"/></svg></a>
-        <button class="mail-btn" type="button" aria-label="Email" aria-haspopup="dialog" aria-controls="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3.5 6.5 12 13l8.5-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></button>
-      </nav>
-      <!-- theme square: centred on the bottom line, between ABOUT and the icons -->
+      <button class="action about" type="button" data-in="left" style="--d:.8s" aria-haspopup="dialog" aria-controls="about">BIO</button>
+      <!-- WORK / PLAY: which ring (client logos / photo + video gallery); the colour square sits bottom-right on its own -->
+      <div class="wp" data-in="up" style="--d:.9s"><span class="wp-l wp-work">WORK</span><button class="wp-sw" type="button" role="switch" aria-checked="false" aria-label="Play: show the photo and video gallery"><span class="wp-knob"></span></button><span class="wp-l wp-play">PLAY</span></div>
       <p class="cta" aria-hidden="true"><span class="cta-t"><span class="cta-d">Click an image to see more</span><span class="cta-m">Tap an image to see more</span></span></p>
       <button class="theme-btn" type="button" data-in="up" style="--d:.95s" aria-label="Switch to white background" aria-pressed="false"><span></span></button>
 
@@ -676,6 +698,11 @@
         </div>
       </div>
     </article>
+    <nav class="social ed-social" aria-label="Social">
+        <a href="https://www.instagram.com/davidmaxwell.work/" target="_blank" rel="noopener" aria-label="Instagram"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="2.5" width="19" height="19" rx="5.5" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="12" cy="12" r="4.4" fill="none" stroke="currentColor" stroke-width="2.2"/><circle cx="17.6" cy="6.4" r="1.4" fill="currentColor"/></svg></a>
+        <a href="https://www.linkedin.com/in/david-maxwell-bb79314b/" target="_blank" rel="noopener" aria-label="LinkedIn"><svg viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="li-cut"><rect x="1.5" y="1.5" width="21" height="21" rx="3.5" fill="#fff"/><g fill="#000"><rect x="5.3" y="9.6" width="3.1" height="9.1"/><circle cx="6.85" cy="6.5" r="1.8"/><path d="M10.7 9.6h3v1.3c.5-.9 1.6-1.6 3.1-1.6 2.6 0 3.1 1.7 3.1 4v5.4h-3.1v-4.8c0-1.1 0-2.5-1.6-2.5s-1.8 1.2-1.8 2.4v4.9h-3.1z"/></g></mask></defs><rect x="1.5" y="1.5" width="21" height="21" rx="3.5" fill="currentColor" mask="url(#li-cut)"/></svg></a>
+        <button class="mail-btn" type="button" aria-label="Email" aria-haspopup="dialog" aria-controls="contact"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1.5" y="4" width="21" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M3.5 6.5 12 13l8.5-6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/></svg></button>
+      </nav>
   </div>
 
   <div class="gv" id="gv" role="dialog" aria-modal="true" aria-label="Image viewer">
@@ -880,6 +907,7 @@
       addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
     }
     textBox(document.querySelector('.about'), document.getElementById('about'));
+    document.querySelector('.mail-btn').addEventListener('click', () => document.getElementById('about').classList.remove('open'));
     textBox(document.querySelector('.mail-btn'), document.getElementById('contact'), matchMedia('(hover: hover)').matches ? 'input' : null);
 
     // line the backdrop up with the cut-out (same "cover, top" maths the cut-out img uses).
@@ -1895,7 +1923,7 @@
     }
     const currentBust = () => { const w = slots[current]; return w ? [w] : []; };
     const cardMeshes = () => G.cards.filter(c => c.ring && c.pivot.visible).map(c => c.mesh);
-    const overUI = (e) => e.target.closest && e.target.closest('a, button, .lightbox, .gv');   // the logo / copy don't block the bust
+    const overUI = (e) => e.target.closest && e.target.closest('a, button, .lightbox, .gv, .wp');   // the logo / copy don't block the bust
     let downAt = null;
     addEventListener('pointerdown', (e) => {
       if (document.body.classList.contains('lb-open') || e.button) return;
@@ -2200,7 +2228,19 @@
         startGallery();
       }, reduced ? 0 : 720);
     }
-    document.querySelector('.theme-btn').addEventListener('click', () => swapRing(SET === SETS.brands ? 'photos' : 'brands'));
+    // WORK ⟷ PLAY: client logos ⟷ photo / video gallery
+    (() => {
+      const wp = document.querySelector('.wp'), sw = wp.querySelector('.wp-sw');
+      const set = (play) => {
+        if (play === wp.classList.contains('play')) return;
+        wp.classList.toggle('play', play); sw.setAttribute('aria-checked', play);
+        sw.setAttribute('aria-label', play ? 'Work: show the client campaigns' : 'Play: show the photo and video gallery');
+        swapRing(play ? 'photos' : 'brands');
+      };
+      sw.addEventListener('click', () => set(!wp.classList.contains('play')));
+      wp.querySelector('.wp-work').addEventListener('click', () => set(false));
+      wp.querySelector('.wp-play').addEventListener('click', () => set(true));
+    })();
     if (dbg.has('debug')) window.__dm = { G, Viewer, pickAt: (x, y) => { const h = pick({ clientX: x, clientY: y }, cardMeshes()); return h ? h.object.userData.card.img : null; } };
 
     // ===== GLITCH TEST ==================================================
@@ -2760,7 +2800,8 @@
     const T = [
       ['.reel',      'REEL',      () => 'WATCH THE SHOWREEL'],
       ['.studio',    'CAMPAIGNS', () => 'DRGNFLEYE PROJECT ARCHIVE'],
-      ['.about',     'ABOUT',     () => 'BIO · SELECTED CLIENTS'],
+      ['.stage > .about', 'BIO',  () => 'ABOUT · SELECTED CLIENTS · CONTACT'],
+      ['.wp-sw, .wp-l', 'WORK/PLAY', () => document.querySelector('.wp').classList.contains('play') ? 'SWITCH TO WORK · CLIENT CAMPAIGNS' : 'SWITCH TO PLAY · PHOTO + FILM ARCHIVE'],
       ['.theme-btn', 'BG-SWITCH', () => 'SWITCH BACKGROUND TO ' + ({ dark: 'WHITE', light: 'GOLD', gold: 'BLACK' })[theme()]],
       ['.mail-btn',  'CONTACT',   () => 'START A PROJECT · SAY HELLO'],
       ['a[href*="instagram"]', 'INSTAGRAM', () => '@DAVIDMAXWELL.WORK · NEW TAB'],
