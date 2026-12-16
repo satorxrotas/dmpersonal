@@ -1668,16 +1668,23 @@
     // (projects the current bust's top onto the screen; checked every few frames)
     const tagEl = document.querySelector('.tagline'), stageEl = document.querySelector('.stage');
     const tagBox = new THREE.Box3(), tagV = new THREE.Vector3();
-    let tagY = -1;
+    let tagY = -1, tagKey = '';
     function placeTagline() {
       if (!mobileMQ.matches) return;
       const car = slots[current] && slots[current].userData.car; if (!car) return;
+      // measure once per bust / screen size, not every few frames: the bust's outline shifts as it turns and
+      // as the glitch snaps it around, which made the words above it bounce
+      const key = current + ':' + innerWidth + 'x' + innerHeight + ':' + (G.state === 'off' ? 0 : 1);
+      if (key === tagKey) return;
+      if (window.__gx && window.__gx.level() > 0) return;   // not mid-glitch
+      if (pivot.rotation.y !== 0 && Math.abs(Math.sin(pivot.rotation.y)) > .2) return;   // wait for a near-front-on moment
       tagBox.setFromObject(car);
       tagV.set((tagBox.min.x + tagBox.max.x) / 2, tagBox.max.y, (tagBox.min.z + tagBox.max.z) / 2).project(camera);
       const b = bustBox.getBoundingClientRect(), sp = document.querySelector('.bust-space').getBoundingClientRect();
       const top = b.top + (1 - tagV.y) / 2 * b.height;            // bust's top edge on screen
       const lineB = document.querySelector('.reel').getBoundingClientRect().bottom;   // bottom of the REEL / CAMPAIGNS line
       const y = Math.max(4, Math.round((lineB + top - tagEl.offsetHeight) / 2 - sp.top));
+      tagKey = key;
       if (Math.abs(y - tagY) > 1) { tagY = y; stageEl.style.setProperty('--tag-y', y + 'px'); }
     }
 
