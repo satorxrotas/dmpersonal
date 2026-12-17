@@ -603,7 +603,7 @@
       position: absolute; z-index: 3; top: var(--pad-y); right: calc(var(--pad-x) + clamp(20px, 1.8vw, 35px) + 12px + clamp(10px, 1vw, 18px));
       height: calc(clamp(20px, 1.8vw, 35px) + 12px); display: none; align-items: center; gap: .45em;
       background: none; border: 0; padding: 0 6px; cursor: pointer; color: var(--orange);
-      font: 700 calc(clamp(20px, 1.8vw, 35px) / .71 * .75)/1 var(--helv); letter-spacing: .02em; transition: opacity .2s;   /* capitals ¾ the X's height, centred on it */
+      font: 700 calc(clamp(20px, 1.8vw, 35px) / .71)/1 var(--helv); letter-spacing: .02em; transition: opacity .2s;   /* capitals as tall as the X (cap height ≈ .71em) */
     }
     .lightbox .back svg { width: .71em; height: .71em; flex: none; margin-top: -.02em; }
     .lightbox .back span { position: relative; top: .055em; }   /* sit the capitals level with the X */
