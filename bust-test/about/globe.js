@@ -83,12 +83,20 @@ if (box && host) {
     };
     new ResizeObserver(size).observe(host); size();
 
-    let last = performance.now(), ang = -0.8;   // starts with the Atlantic in front: LA and Paris both on show
+    let last = performance.now(), ang = -0.8, vel = 0;   // starts with the Atlantic in front: LA and Paris both on show
+    // scrolling (wheel / trackpad, or a swipe on phones) spins the globe; it coasts to a stop, then keeps its slow turn
+    const kick = (dy) => { vel = Math.max(-9, Math.min(9, vel + dy * .0045)); };
+    box.addEventListener('wheel', (e) => { if (box.classList.contains('open')) kick(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY); }, { passive: true });
+    let ty = null;
+    box.addEventListener('touchstart', (e) => { ty = e.touches[0].clientY; }, { passive: true });
+    box.addEventListener('touchmove', (e) => { if (ty == null) return; const y = e.touches[0].clientY; kick((ty - y) * 2.2); ty = y; }, { passive: true });
+    box.addEventListener('touchend', () => { ty = null; }, { passive: true });
     const tick = (now) => {
       requestAnimationFrame(tick);
-      if (!box.classList.contains('open')) { last = now; return; }
+      if (!box.classList.contains('open')) { last = now; vel = 0; return; }
       const dt = Math.min(.1, (now - last) / 1000); last = now;
       if (!reduce) ang += dt * (Math.PI * 2 / 48);   // one turn every 48 seconds
+      ang += vel * dt; vel *= Math.exp(-dt * 2.2);    // the scroll's spin, easing off over a second or two
       globe.rotation.y = ang;
       starMat.uniforms.uPulse.value = reduce ? 1 : 1 + .08 * Math.sin(now / 420);
       renderer.render(scene, cam);
