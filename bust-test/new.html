@@ -905,7 +905,7 @@
         if (!f || e.source !== f.contentWindow || !e.data) return;
         if (e.data.type === 'drg-embed-close') close();
         if (e.data.type === 'drg-embed-tick' && window.__dmUiSfx) window.__dmUiSfx();
-        if (e.data.type === 'drg-embed-sfx' && e.data.kind === 'glitch' && window.__dmGlitchSfx) window.__dmGlitchSfx();   // a project-to-project tile transition   // the campaign index stepped to another project
+        if (e.data.type === 'drg-embed-sfx' && e.data.kind === 'glitch' && window.__dmGlitchSfx) window.__dmGlitchSfx();   // a project-to-project tile transition
         if (e.data.type === 'drg-embed-project') {
           setTimeout(() => { const x = box.querySelector('.close svg').getBoundingClientRect(); if (f && x.height) f.contentWindow.postMessage({ type: 'drg-embed-row', y: x.top + x.height / 2 - f.getBoundingClientRect().top }, '*'); }, 50);   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
           box.classList.toggle('in-project', !!e.data.open);
@@ -2235,7 +2235,7 @@
         // LOADING %: the full picture still arriving, or the video buffering before it can play
         let p = null;
         if (it.ipct != null) p = it.ipct;
-        else if (it.video && !it.video.paused && it.video.readyState < 3 && (it.video.readyState < 2 || performance.now() - (it.stallT || (it.stallT = performance.now())) > 450)) {   // a stall mid-play shows only if it lasts const need = Math.min(isFinite(it.video.duration) && it.video.duration > 0 ? it.video.duration : 3, 2.5); p = Math.min(.99, ahead(it.video) / need); }
+        else if (it.video && !it.video.paused && it.video.readyState < 3 && (it.video.readyState < 2 || performance.now() - (it.stallT || (it.stallT = performance.now())) > 450)) {   /* a stall mid-play shows only if it lasts */ const need = Math.min(isFinite(it.video.duration) && it.video.duration > 0 ? it.video.duration : 3, 2.5); p = Math.min(.99, ahead(it.video) / need); }
         if (p != null) { it.shownPct = Math.max(it.shownPct || 0, Math.round(p * 100)); pctEl.textContent = it.shownPct + '%';
           pctEl.style.transform = `translate(${(L.w / 2 - pctEl.offsetWidth / 2).toFixed(1)}px, ${(L.h / 2 - pctEl.offsetHeight / 2).toFixed(1)}px)`; }
         else { it.shownPct = 0; if (it.video && it.video.readyState >= 3) it.stallT = 0; }
