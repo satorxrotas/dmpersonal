@@ -828,7 +828,8 @@
         const f = frame.querySelector('iframe');
         if (!f || e.source !== f.contentWindow || !e.data) return;
         if (e.data.type === 'drg-embed-close') close();
-        if (e.data.type === 'drg-embed-project') {   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
+        if (e.data.type === 'drg-embed-project') {
+          setTimeout(() => { const x = box.querySelector('.close svg').getBoundingClientRect(); if (f && x.height) f.contentWindow.postMessage({ type: 'drg-embed-row', y: x.top + x.height / 2 - f.getBoundingClientRect().top }, '*'); }, 50);   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
           box.classList.toggle('in-project', !!e.data.open);
           box.classList.toggle('in-game', !!(e.data.open && e.data.game));
         }
@@ -844,7 +845,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=11';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=12';
       const link = document.querySelector('.studio');
       link.addEventListener('click', (e) => {
         e.preventDefault();
@@ -853,7 +854,10 @@
         f.title = 'DRGNFLEYE — project index';
         f.src = STUDIO_URL;
         f.allow = 'autoplay; fullscreen';
-        f.addEventListener('load', () => setTimeout(() => f.classList.add('ready'), 250));
+        // tell the DRGNFLEYE page where our X's centre line is, so its hamburger sits on it
+        const sendRow = () => { try { const x = document.querySelector('#reel .close svg').getBoundingClientRect(), fr = f.getBoundingClientRect(); if (x.height && f.contentWindow) f.contentWindow.postMessage({ type: 'drg-embed-row', y: x.top + x.height / 2 - fr.top }, '*'); } catch (e) {} };
+        f.addEventListener('load', () => { setTimeout(() => f.classList.add('ready'), 250); [0, 500, 1200, 2500].forEach(t => setTimeout(sendRow, t)); });
+        addEventListener('resize', () => { if (f.isConnected) setTimeout(sendRow, 100); });
         const spin = document.createElement('div');
         spin.className = 'site-loading lockup';
         spin.innerHTML = wink3D(WINK_SVG);
