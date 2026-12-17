@@ -313,7 +313,7 @@
     /* call to action under the ring: fades in after the intro, blinks like a rec light, gone once an image has been opened */
     .cta {
       position: absolute; z-index: 3; left: 0; right: 0; margin: 0; pointer-events: none; text-align: center;
-      bottom: calc(1.6 * var(--u) + var(--btn) * .92 + 1.2 * var(--u));
+      bottom: calc(1.6 * var(--u) + var(--btn) * .92 + 2.6 * var(--u));   /* clear air above the WORK/PLAY switch (phones set their own) */
       font-size: max(10px, calc(.78 * var(--u))); font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: #fff;
       animation: cta-in .8s ease 3.4s both;
     }
