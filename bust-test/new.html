@@ -704,7 +704,7 @@
       <!-- WORK / PLAY: which ring (client logos / photo + video gallery); the colour square sits bottom-right on its own -->
       <div class="wp" data-in="up" style="--d:.9s"><span class="wp-l wp-work">WORK</span><button class="wp-sw" type="button" role="switch" aria-checked="false" aria-label="Play: show the photo and video gallery"><span class="wp-knob"></span></button><span class="wp-l wp-play">PLAY</span></div>
       <p class="cta" aria-hidden="true"><span class="cta-t"><span class="cta-d">Spin to explore &middot; Click to view project</span><span class="cta-m">Spin to explore &middot; Tap to view project</span></span></p>
-      <button class="sfx-btn" type="button" data-in="up" style="--d:.95s" aria-label="Turn glitch sound off" aria-pressed="true"><svg viewBox="0 0 9 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="3" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><g class="on"><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g class="off"><rect x="6" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/></g></svg></button>
+      <button class="sfx-btn" type="button" data-in="up" style="--d:.95s" aria-label="Turn sound off" aria-pressed="true"><svg viewBox="0 0 9 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="3" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><g class="on"><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g class="off"><rect x="6" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/></g></svg></button>
       <button class="theme-btn" type="button" data-in="up" style="--d:.95s" aria-label="Switch to white background" aria-pressed="false"><span></span></button>
 
       <div class="bust-space" aria-hidden="true"></div>
@@ -2017,6 +2017,7 @@
         const tot = (e.clientX - G.drag.x) - (e.clientY - G.drag.y);
         const inc = (e.clientX - G.drag.lx) - (e.clientY - G.drag.ly);
         G.spin = G.drag.spin0 + tot * 0.006;
+        if (!G.drag.sfx && Math.hypot(e.clientX - G.drag.x, e.clientY - G.drag.y) > (e.pointerType === 'touch' ? 10 : 5)) { G.drag.sfx = true; if (window.__dmRingSfx) window.__dmRingSfx(); }   // one click per drag / swipe
         G.drag.v = inc * 0.006 / Math.max(0.008, (now - G.drag.lt) / 1000);
         G.drag.lx = e.clientX; G.drag.ly = e.clientY; G.drag.lt = now;
         return;
@@ -2038,12 +2039,13 @@
       if (G.drag) { if (isDrag) G.vel = Math.max(-3, Math.min(3, G.drag.v)); G.drag = null; }
       if (!d || isDrag || d.coasting || document.body.classList.contains('lb-open') || overUI(e)) return;
       const h = G.state === 'on' ? pick(e, cardMeshes()) : null;
-      if (h) burst(h.object.userData.card.img);
+      if (h) { if (window.__dmRingSfx) window.__dmRingSfx(); burst(h.object.userData.card.img); }
       else if (pick(e, currentBust())) document.querySelector('.about').click();   // the bust opens About
     });
     addEventListener('pointercancel', () => { G.drag = null; downAt = null; });
     addEventListener('wheel', (e) => {
       if ((G.state !== 'on' && G.state !== 'in') || document.body.classList.contains('lb-open')) return;
+      { const t = performance.now(); if (t - (G.wheelT || 0) > 450 && window.__dmRingSfx) window.__dmRingSfx(); G.wheelT = t; }   // one click per scroll gesture
       // scroll up / down (or sideways on a trackpad) spins the ring left / right
       const dd = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : -e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
       G.vel = Math.max(-4, Math.min(4, G.vel + dd * 0.006));
@@ -2876,7 +2878,7 @@
       ['.studio',    'CAMPAIGNS', () => 'DRGNFLEYE PROJECT ARCHIVE'],
       ['.stage > .about', 'BIO',  () => 'ABOUT · SELECTED CLIENTS · CONTACT'],
       ['.wp-sw, .wp-l', 'WORK/PLAY', () => document.querySelector('.wp').classList.contains('play') ? 'SWITCH TO WORK · CLIENT CAMPAIGNS' : 'SWITCH TO PLAY · PHOTO + FILM ARCHIVE'],
-      ['.sfx-btn', 'SOUND', () => document.querySelector('.sfx-btn').classList.contains('muted') ? 'GLITCH SOUND OFF · TURN ON' : 'GLITCH SOUND ON · TURN OFF'],
+      ['.sfx-btn', 'SOUND', () => document.querySelector('.sfx-btn').classList.contains('muted') ? 'SOUND OFF · TURN ON' : 'SOUND ON · TURN OFF'],
       ['.theme-btn', 'BG-SWITCH', () => 'SWITCH BACKGROUND TO ' + ({ dark: 'WHITE', light: 'GOLD', gold: 'BLACK' })[theme()]],
       ['.mail-btn',  'CONTACT',   () => 'START A PROJECT · SAY HELLO'],
       ['a[href*="instagram"]', 'INSTAGRAM', () => '@DAVIDMAXWELL.WORK · NEW TAB'],
@@ -3048,16 +3050,17 @@
   /* GLITCH SOUNDS: one of three clips, picked at random (never the same twice running), at the start of each glitch burst.
      Browsers only allow sound after the visitor has clicked / tapped / pressed a key, so the first glitches may be silent. */
   (function () {
-    const FILES = ['sfx/glitch-01.mp3', 'sfx/glitch-02.mp3', 'sfx/glitch-03.mp3'], VOL = .45;
+    const SETS = { glitch: ['sfx/glitch-01.mp3', 'sfx/glitch-02.mp3', 'sfx/glitch-03.mp3'], ring: ['sfx/ring-toggle.mp3'] };
+    const VOL = { glitch: .45, ring: .7 };   // the toggle click is a quieter recording
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    let ac = null, gain = null, bufs = [], last = -1, loading = false;
+    let ac = null, out = null, loading = false; const bufs = { glitch: [], ring: [] }, last = { glitch: -1, ring: -1 };
     const load = () => {
       if (loading) return; loading = true;
-      FILES.forEach((u, i) => fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(buf => { bufs[i] = buf; }).catch(() => {}));
+      Object.keys(SETS).forEach(k => SETS[k].forEach((u, i) => fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(buf => { bufs[k][i] = buf; }).catch(() => {})));
     };
     const unlock = () => {
       try {
-        if (!ac) { ac = new AC(); gain = ac.createGain(); gain.gain.value = VOL; gain.connect(ac.destination); load(); }
+        if (!ac) { ac = new AC(); out = ac.destination; load(); }
         if (ac.state === 'suspended') ac.resume();
       } catch (e) {}
     };
@@ -3065,16 +3068,20 @@
     // on / off button (remembered for next visit)
     let muted = false; try { muted = localStorage.getItem('dm_sfx') === 'off'; } catch (e) {}
     const btn = document.querySelector('.sfx-btn');
-    const sync = () => { if (!btn) return; btn.classList.toggle('muted', muted); btn.setAttribute('aria-pressed', String(!muted)); btn.setAttribute('aria-label', muted ? 'Turn glitch sound on' : 'Turn glitch sound off'); };
+    const sync = () => { if (!btn) return; btn.classList.toggle('muted', muted); btn.setAttribute('aria-pressed', String(!muted)); btn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); };
     if (btn) btn.addEventListener('click', () => { muted = !muted; try { localStorage.setItem('dm_sfx', muted ? 'off' : 'on'); } catch (e) {} sync(); });
     sync();
-    window.__dmGlitchSfx = () => {
+    const play = (k) => {   // a random clip from the set (never the same one twice running, when there's a choice)
       if (muted || !ac || ac.state !== 'running' || document.hidden) return;
-      const ready = bufs.map((b, i) => b ? i : -1).filter(i => i >= 0 && i !== last);
+      let ready = bufs[k].map((b, i) => b ? i : -1).filter(i => i >= 0);
+      if (ready.length > 1) ready = ready.filter(i => i !== last[k]);
       if (!ready.length) return;
-      const i = ready[Math.floor(Math.random() * ready.length)]; last = i;
-      const src = ac.createBufferSource(); src.buffer = bufs[i]; src.connect(gain); src.start();
+      const i = ready[Math.floor(Math.random() * ready.length)]; last[k] = i;
+      const src = ac.createBufferSource(), g = ac.createGain(); g.gain.value = VOL[k];
+      src.buffer = bufs[k][i]; src.connect(g); g.connect(out); src.start();
     };
+    window.__dmGlitchSfx = () => play('glitch');   // each glitch burst
+    window.__dmRingSfx = () => play('ring');       // the ring carousel: a scroll / drag, or a click on a card
   })();
   </script>
 </body>
