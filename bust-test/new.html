@@ -130,6 +130,16 @@
     .studio { right: calc(1.1 * var(--u)); top: calc(11.2 * var(--u)); }
     .reel, .studio, .stage > .about { color: #fff; }   /* stand clear of the red name and the bust */
     html.light .reel, html.light .studio, html.light .stage > .about { color: #000; }
+    /* glitch sound on / off: a pixel speaker just left of the colour square, on the same centre line */
+    .sfx-btn { position: absolute; z-index: 3; background: none; border: 0; padding: 0; cursor: pointer; color: #fff; line-height: 0;
+      --sz: calc(var(--btn) * .92); right: calc(1.1 * var(--u) + var(--sz) + var(--btn) * .9);
+      bottom: calc(1.4 * var(--u) + var(--btn) * .85 - var(--sz) * .5); width: calc(var(--sz) * 9 / 7); height: var(--sz); transition: opacity .2s; }
+    .sfx-btn svg { width: 100%; height: 100%; display: block; }
+    .sfx-btn:hover { opacity: .6; }
+    .sfx-btn .off { display: none; } .sfx-btn.muted .off { display: inline; } .sfx-btn.muted .on { display: none; }
+    .sfx-btn.muted { opacity: .55; } .sfx-btn.muted:hover { opacity: .35; }
+    html.light .sfx-btn { color: #000; }
+    body.gallery-open .sfx-btn { opacity: 0; pointer-events: none; }
     .about  { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u) + var(--btn) * .36); }   /* BIO's capitals centred on the WORK/PLAY switch */
     .stage { --btn: calc(1.3 * var(--u)); }
     .tg-arrow { display: inline-block; width: 1.1em; height: .7em; vertical-align: .05em; margin: 0 .1em; }   /* drawn: the font has no arrow glyph */
@@ -542,6 +552,7 @@
       .studio { grid-area: camp; justify-self: end; margin-top: clamp(10px, 2vh, 20px); }
       .about  { grid-area: about; justify-self: start; }
       .stage > .theme-btn { position: relative; top: -1px; grid-area: theme; justify-self: end; align-self: center; }
+      .sfx-btn { position: relative; grid-area: theme; justify-self: end; align-self: center; right: auto; bottom: auto; margin-right: calc(var(--sz) + 16px); top: -1px; }
       .stage > .about { position: relative; top: .05em; align-self: center; } .wp { align-self: center; }
       .wp { position: static; grid-area: wp; transform: none; gap: 8px; font-size: 12px; }
       .ed-social { gap: 16px; }
@@ -693,6 +704,7 @@
       <!-- WORK / PLAY: which ring (client logos / photo + video gallery); the colour square sits bottom-right on its own -->
       <div class="wp" data-in="up" style="--d:.9s"><span class="wp-l wp-work">WORK</span><button class="wp-sw" type="button" role="switch" aria-checked="false" aria-label="Play: show the photo and video gallery"><span class="wp-knob"></span></button><span class="wp-l wp-play">PLAY</span></div>
       <p class="cta" aria-hidden="true"><span class="cta-t"><span class="cta-d">Spin to explore &middot; Click to view project</span><span class="cta-m">Spin to explore &middot; Tap to view project</span></span></p>
+      <button class="sfx-btn" type="button" data-in="up" style="--d:.95s" aria-label="Turn glitch sound off" aria-pressed="true"><svg viewBox="0 0 9 7" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="2" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="2" y="3" width="1" height="1"/><rect x="2" y="4" width="1" height="1"/><rect x="2" y="5" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="3" y="2" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="3" y="4" width="1" height="1"/><rect x="3" y="5" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><g class="on"><rect x="5" y="2" width="1" height="1"/><rect x="5" y="3" width="1" height="1"/><rect x="5" y="4" width="1" height="1"/><rect x="7" y="1" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="8" y="3" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/><rect x="7" y="5" width="1" height="1"/></g><g class="off"><rect x="6" y="2" width="1" height="1"/><rect x="8" y="2" width="1" height="1"/><rect x="7" y="3" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="8" y="4" width="1" height="1"/></g></svg></button>
       <button class="theme-btn" type="button" data-in="up" style="--d:.95s" aria-label="Switch to white background" aria-pressed="false"><span></span></button>
 
       <div class="bust-space" aria-hidden="true"></div>
@@ -2706,7 +2718,7 @@
         // bust, onto another photo, starting a drag) fires one pulse, then a cool-down; a long drag gets the
         // odd extra pulse.
         const want = target; target = 0;
-        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 1100 + R() * 700; F.lvl = want;
+        const fire = () => { F.pulse = now + 300 + R() * 450; F.cool = now + 1100 + R() * 700; F.lvl = want; F.fresh = key !== F.trig;   // fresh = just moved onto something (gets a sound)
           if (force !== null) return;
           if (phase === 'quiet') { shortNext = true; until = now; }      // a short burst of cuts on the bust, starting this frame
           else until = Math.max(until, now + 500); };                     // already mid-burst: keep it going
@@ -2746,7 +2758,8 @@
         if (now >= until) {
           if (phase === 'quiet') {
             phase = 'burst'; start = now; dur = shortNext ? 450 + R() * 450 : 800 + R() * 1500; until = now + dur; peak = .7 + R() * .3;
-            if (window.__dmGlitchSfx) window.__dmGlitchSfx();   // one random glitch sound per burst
+            if (window.__dmGlitchSfx && (!shortNext || F.fresh)) window.__dmGlitchSfx();   // a sound per random burst, and per hover onto the bust / a card (not its re-fires)
+            F.fresh = false;
             instant = firstHard = shortNext; shortNext = false; nextRoll = 0;
             pickAnchors();
           } else {
@@ -2863,6 +2876,7 @@
       ['.studio',    'CAMPAIGNS', () => 'DRGNFLEYE PROJECT ARCHIVE'],
       ['.stage > .about', 'BIO',  () => 'ABOUT · SELECTED CLIENTS · CONTACT'],
       ['.wp-sw, .wp-l', 'WORK/PLAY', () => document.querySelector('.wp').classList.contains('play') ? 'SWITCH TO WORK · CLIENT CAMPAIGNS' : 'SWITCH TO PLAY · PHOTO + FILM ARCHIVE'],
+      ['.sfx-btn', 'SOUND', () => document.querySelector('.sfx-btn').classList.contains('muted') ? 'GLITCH SOUND OFF · TURN ON' : 'GLITCH SOUND ON · TURN OFF'],
       ['.theme-btn', 'BG-SWITCH', () => 'SWITCH BACKGROUND TO ' + ({ dark: 'WHITE', light: 'GOLD', gold: 'BLACK' })[theme()]],
       ['.mail-btn',  'CONTACT',   () => 'START A PROJECT · SAY HELLO'],
       ['a[href*="instagram"]', 'INSTAGRAM', () => '@DAVIDMAXWELL.WORK · NEW TAB'],
@@ -3048,8 +3062,14 @@
       } catch (e) {}
     };
     ['pointerdown', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, { passive: true, capture: true }));
+    // on / off button (remembered for next visit)
+    let muted = false; try { muted = localStorage.getItem('dm_sfx') === 'off'; } catch (e) {}
+    const btn = document.querySelector('.sfx-btn');
+    const sync = () => { if (!btn) return; btn.classList.toggle('muted', muted); btn.setAttribute('aria-pressed', String(!muted)); btn.setAttribute('aria-label', muted ? 'Turn glitch sound on' : 'Turn glitch sound off'); };
+    if (btn) btn.addEventListener('click', () => { muted = !muted; try { localStorage.setItem('dm_sfx', muted ? 'off' : 'on'); } catch (e) {} sync(); });
+    sync();
     window.__dmGlitchSfx = () => {
-      if (!ac || ac.state !== 'running' || document.hidden) return;
+      if (muted || !ac || ac.state !== 'running' || document.hidden) return;
       const ready = bufs.map((b, i) => b ? i : -1).filter(i => i >= 0 && i !== last);
       if (!ready.length) return;
       const i = ready[Math.floor(Math.random() * ready.length)]; last = i;
