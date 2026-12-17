@@ -467,6 +467,9 @@
       text-shadow: 0 1px 6px rgba(0, 0, 0, .5);
     }
     .gv-hint:not(:empty) { animation: gv-hint 2.4s ease-in-out infinite; }
+    .gv-pct { position: absolute; left: 0; top: 0; z-index: 3; pointer-events: none; font: 600 12px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+      letter-spacing: .12em; color: #f0ede6; padding: .55em .8em; background: rgba(10,10,10,.55); border-radius: 3px; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .25s; }
+    .gv-pct.on { opacity: 1; }
     @keyframes gv-hint { 0%, 100% { color: rgba(240, 237, 230, .25); } 50% { color: rgba(240, 237, 230, .7); } }
     @media (prefers-reduced-motion: reduce) { .gv-hint:not(:empty) { animation: none; } }   /* desktop: one caption part per line */
     .gv-close {
@@ -764,6 +767,7 @@
     <div class="gv-title" aria-live="polite"></div>
     <div class="gv-count" aria-hidden="true"></div>
     <div class="gv-hint" aria-live="polite"></div>
+    <div class="gv-pct" aria-hidden="true"></div>
     <button class="gv-close" type="button" aria-label="Close image"><svg viewBox="0 0 5 5" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><rect x="0" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="3" y="1" width="1" height="1"/><rect x="2" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="3" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="4" y="4" width="1" height="1"/></svg></button>
   </div>
 
@@ -900,7 +904,8 @@
         const f = frame.querySelector('iframe');
         if (!f || e.source !== f.contentWindow || !e.data) return;
         if (e.data.type === 'drg-embed-close') close();
-        if (e.data.type === 'drg-embed-tick' && window.__dmUiSfx) window.__dmUiSfx();   // the campaign index stepped to another project
+        if (e.data.type === 'drg-embed-tick' && window.__dmUiSfx) window.__dmUiSfx();
+        if (e.data.type === 'drg-embed-sfx' && e.data.kind === 'glitch' && window.__dmGlitchSfx) window.__dmGlitchSfx();   // a project-to-project tile transition   // the campaign index stepped to another project
         if (e.data.type === 'drg-embed-project') {
           setTimeout(() => { const x = box.querySelector('.close svg').getBoundingClientRect(); if (f && x.height) f.contentWindow.postMessage({ type: 'drg-embed-row', y: x.top + x.height / 2 - f.getBoundingClientRect().top }, '*'); }, 50);   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
           box.classList.toggle('in-project', !!e.data.open);
@@ -918,7 +923,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=20';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=21';
       const link = document.querySelector('.studio');
       // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
       const openStudio = (project, from = link) => {
@@ -1084,6 +1089,7 @@
           }
           // the outgoing portrait stays put (drawn on the canvas) until its tiles turn
           imgs.forEach(i => i.classList.add('px-hide'));
+          setTimeout(() => { if (my === run && window.__dmGlitchSfx) window.__dmGlitchSfx(); }, Math.max(0, lead * 1000));   // a glitch sound as the tiles start
           const t0 = performance.now();
           const tick = () => {
             if (my !== run) return;
@@ -2059,7 +2065,8 @@
     // step through (it loops); click outside the picture, the round X or Esc closes.
     const Viewer = (() => {
       const el = document.getElementById('gv'), cv = el.querySelector('canvas');
-      const countEl = el.querySelector('.gv-count'), titleEl = el.querySelector('.gv-title'), hintEl = el.querySelector('.gv-hint');
+      const countEl = el.querySelector('.gv-count'), titleEl = el.querySelector('.gv-title'), hintEl = el.querySelector('.gv-hint'), pctEl = el.querySelector('.gv-pct');
+      const ahead = (v) => { const b = v.buffered, t = v.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + .05 && b.end(i) >= t) return b.end(i) - t; return 0; };
       const vr = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
       vr.setPixelRatio(Math.min(devicePixelRatio, 2));
       vr.setClearColor(0x0a0a0a, 1);
@@ -2104,11 +2111,24 @@
       }
       function sharpen(i) {                                 // swap the thumbnail for the full image
         const it = V.items[i]; if (!it || it.full) return; it.full = true;
-        texLoader.load(`${SET.dir}/full/${GAL[i].id}.${SET.ext}`, (t) => { t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } });
+        const url = `${SET.dir}/full/${GAL[i].id}.${SET.ext}`;
+        const apply = (t) => { it.ipct = null; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (!it.playing) { it.mat.map = t; it.mat.needsUpdate = true; } tick(); };
+        // the full image comes down as a stream so the viewer can show how much has arrived (LOADING %)
+        it.ipct = 0;
+        fetch(url).then(async (r) => {
+          const total = +r.headers.get('content-length') || 0;
+          if (!r.ok || !r.body || !total) throw 0;
+          const rd = r.body.getReader(), parts = []; let got = 0, last = 0;
+          for (;;) { const { done, value } = await rd.read(); if (done) break; parts.push(value); got += value.length;
+            it.ipct = Math.min(.99, got / total); const n = performance.now(); if (n - last > 90) { last = n; tick(); } }
+          const blob = URL.createObjectURL(new Blob(parts));
+          texLoader.load(blob, (t) => { apply(t); URL.revokeObjectURL(blob); }, undefined, () => { URL.revokeObjectURL(blob); texLoader.load(url, apply); });
+        }).catch(() => { it.ipct = null; texLoader.load(url, apply); });
         if (GAL[i].video) {                                  // the full video, with sound; plays when it's at the front
           it.video = makeVideo(`${SET.dir}/video/${GAL[i].id}.mp4`, false);
           it.vtex = videoTex(it.video);
           it.video.addEventListener('playing', () => { it.playing = true; it.mat.map = it.vtex; it.mat.needsUpdate = true; tick(); });
+          ['progress', 'waiting', 'playing', 'canplay'].forEach(t => it.video.addEventListener(t, () => tick()));   // keeps LOADING % current
         }
       }
       // keep exactly the front video playing (with sound if the browser allows, else muted until tapped)
@@ -2212,6 +2232,14 @@
         countEl.style.opacity = titleEl.style.opacity = op;
         hintEl.style.transform = `translate(${(L.w / 2 - hintEl.offsetWidth / 2).toFixed(1)}px, ${(L.h / 2 + ih / 2 - hintEl.offsetHeight - 14).toFixed(1)}px)`;
         hintEl.style.opacity = hint ? op : 0;
+        // LOADING %: the full picture still arriving, or the video buffering before it can play
+        let p = null;
+        if (it.ipct != null) p = it.ipct;
+        else if (it.video && !it.video.paused && it.video.readyState < 3 && (it.video.readyState < 2 || performance.now() - (it.stallT || (it.stallT = performance.now())) > 450)) {   // a stall mid-play shows only if it lasts const need = Math.min(isFinite(it.video.duration) && it.video.duration > 0 ? it.video.duration : 3, 2.5); p = Math.min(.99, ahead(it.video) / need); }
+        if (p != null) { it.shownPct = Math.max(it.shownPct || 0, Math.round(p * 100)); pctEl.textContent = it.shownPct + '%';
+          pctEl.style.transform = `translate(${(L.w / 2 - pctEl.offsetWidth / 2).toFixed(1)}px, ${(L.h / 2 - pctEl.offsetHeight / 2).toFixed(1)}px)`; }
+        else { it.shownPct = 0; if (it.video && it.video.readyState >= 3) it.stallT = 0; }
+        pctEl.classList.toggle('on', p != null && op > .5);
         vr.render(vs, vc);
         if (!V.open && V.g <= 0) {
           el.classList.remove('open');
