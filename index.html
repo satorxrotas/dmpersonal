@@ -960,7 +960,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=15';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=16';
       const link = document.querySelector('.studio');
       // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
       const openStudio = (project, from = link) => {
@@ -3110,6 +3110,7 @@
     const unlock = () => {
       try {
         if (!ac) { ac = new AC(); out = ac.destination; load(); }
+        if (ac.state === 'suspended') ac.resume().then(() => window.__dmAmbStart && window.__dmAmbStart()); else if (window.__dmAmbStart) window.__dmAmbStart();
         if (ac.state === 'suspended') ac.resume();
       } catch (e) {}
     };
@@ -3117,7 +3118,28 @@
     // on / off button (remembered for next visit)
     let muted = false; try { muted = localStorage.getItem('dm_sfx') === 'off'; } catch (e) {}
     const btn = document.querySelector('.sfx-btn');
-    const sync = () => { if (!btn) return; btn.classList.toggle('muted', muted); btn.setAttribute('aria-pressed', String(!muted)); btn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); };
+    // ROOM TONE: an airy bed under everything, looping for as long as the page is open (fades with the toggle,
+    // goes quiet in a background tab, and ducks while the reel is playing with sound)
+    const AMB = { url: 'bust-test/sfx/room-tone.m4a', vol: .5 }; let amb = null, ambSrc = null;
+    const ambRaw = fetch(AMB.url).then(r => r.arrayBuffer()).catch(() => null);
+    const ambLevel = () => {
+      if (muted || document.hidden) return 0;
+      const loud = [...document.querySelectorAll('video')].some(v => !v.paused && !v.muted && v.volume > 0);
+      return AMB.vol * (loud ? .15 : 1);
+    };
+    const ambFade = (secs) => { if (!amb) return; const t = ac.currentTime; amb.gain.cancelScheduledValues(t); amb.gain.setValueAtTime(amb.gain.value, t); amb.gain.linearRampToValueAtTime(ambLevel(), t + secs); };
+    const ambStart = () => {
+      if (amb || !ac) return; amb = ac.createGain(); amb.gain.value = 0; amb.connect(ac.destination);
+      ambRaw.then(b => b && new Promise((ok, no) => ac.decodeAudioData(b.slice(0), ok, no))).then(buf => {
+        if (!buf) return;
+        ambSrc = ac.createBufferSource(); ambSrc.buffer = buf; ambSrc.loop = true;
+        ambSrc.loopStart = .06; ambSrc.loopEnd = buf.duration - .06;   // skip the encoder's padding at the ends: a seamless loop
+        ambSrc.connect(amb); ambSrc.start(0, .06); ambFade(2.5);
+      }).catch(() => {});
+    };
+    document.addEventListener('visibilitychange', () => ambFade(document.hidden ? .4 : 1.5));
+    setInterval(() => { if (amb && !document.hidden) { const want = ambLevel(); if (Math.abs(amb.gain.value - want) > .01) ambFade(.8); } }, 600);
+    const sync = () => { if (amb) ambFade(muted ? .5 : 1.2); if (!btn) return; btn.classList.toggle('muted', muted); btn.setAttribute('aria-pressed', String(!muted)); btn.setAttribute('aria-label', muted ? 'Turn sound on' : 'Turn sound off'); };
     if (btn) btn.addEventListener('click', () => { muted = !muted; try { localStorage.setItem('dm_sfx', muted ? 'off' : 'on'); } catch (e) {} sync(); });
     sync();
     const play = (k) => {   // a random clip from the set (never the same one twice running, when there's a choice)
@@ -3132,7 +3154,9 @@
     };
     window.__dmGlitchSfx = () => play('glitch');   // each glitch burst
     window.__dmRingSfx = () => play('ring');
-    window.__dmUiSfx = () => play('ui');           // switches: WORK / PLAY and the colour square       // the ring carousel: a scroll / drag, or a click on a card
+    window.__dmUiSfx = () => play('ui');
+    window.__dmAmbStart = ambStart;
+    if (ac) ambStart();           // switches: WORK / PLAY and the colour square       // the ring carousel: a scroll / drag, or a click on a card
   })();
   </script>
 </body>
