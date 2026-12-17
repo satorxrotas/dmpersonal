@@ -239,6 +239,11 @@
       pointer-events: none; opacity: 0; transition: opacity 1.2s ease .3s;
     }
     .ed-globe.on { opacity: 1; }
+    /* live read-out of the point under the cursor, centred under the globe */
+    .globe-coord { position: absolute; left: 50%; top: calc(100% + .9em); transform: translateX(-50%); white-space: nowrap;
+      font: 500 10px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .06em; color: #fff;
+      text-shadow: 0 1px 3px rgba(0,0,0,.6); opacity: 0; transition: opacity .2s; pointer-events: none; font-variant-numeric: tabular-nums; }
+    .globe-coord.on { opacity: .9; }
     /* HUD callout on a globe pin: same look as the site's hover HUD */
     .globe-hud { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity .12s steps(2); }
     .globe-hud.on { opacity: 1; }
@@ -307,6 +312,7 @@
       .ed-page { position: absolute; left: 50%; width: 80%; margin: 0 0 0 -40%; padding: 0; bottom: max(14px, 2.2svh); }   /* text anchored to the bottom, over the jacket */
       .ed-text p { margin-bottom: .75em; }
       .ed-globe { --gs: calc(min(30vw, 15svh) * .85); top: auto; bottom: calc(100% + 1.6svh); }   /* phones: just above the text */
+      .globe-coord { top: auto; bottom: calc(100% + .7em); }   /* phones: read-out above the globe, clear of the text */
       .ed-text { text-shadow: 0 1px 10px rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.35); }   /* stays readable over the cap portrait's hand */
       .ed-clients { height: 6.4em; margin-top: 1.9em; }
     }

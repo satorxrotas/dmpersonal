@@ -92,6 +92,17 @@ if (box && host) {
     addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { M.x = e.clientX; M.y = e.clientY; } }, { passive: true });
     box.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { M.x = e.clientX; M.y = e.clientY; tapUntil = performance.now() + 2600; } }, { passive: true });
     const wp = new THREE.Vector3(), nv = new THREE.Vector3();
+    const ro = document.createElement('div'); ro.className = 'globe-coord'; host.appendChild(ro);
+    const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), sph = new THREE.Sphere(new THREE.Vector3(), 1), hit = new THREE.Vector3(), inv = new THREE.Matrix4();
+    const pointAt = (rect) => {   // the lat / lon under the pointer, or null off the globe
+      if (M.x < rect.left || M.x > rect.right || M.y < rect.top || M.y > rect.bottom) return null;
+      ndc.set((M.x - rect.left) / rect.width * 2 - 1, -((M.y - rect.top) / rect.height * 2 - 1));
+      ray.setFromCamera(ndc, cam);
+      if (!ray.ray.intersectSphere(sph, hit)) return null;
+      hit.applyMatrix4(inv.copy(globe.matrixWorld).invert());
+      const R = 180 / Math.PI;
+      return { lat: Math.asin(Math.max(-1, Math.min(1, hit.y))) * R, lon: Math.atan2(-hit.z, hit.x) * R };
+    };
     const pinScreen = (P, rect) => {   // where the pin's head is on screen, and whether it faces us
       wp.copy(P.v).applyMatrix4(globe.matrixWorld);
       nv.copy(wp).normalize(); const facing = nv.dot(new THREE.Vector3().copy(cam.position).normalize());
@@ -106,8 +117,10 @@ if (box && host) {
       let pick = null, best = 1e9;
       if (!touchOff) PLACES.forEach(P => { const q = pinScreen(P, rect); if (q.facing < .25) return;
         const d = Math.hypot(M.x - q.x, M.y - q.y); if (d < q.r && d < best) { best = d; pick = { P, q }; } });
+      const at = touchOff ? null : pick ? { lat: pick.P.lat, lon: pick.P.lon } : pointAt(rect);
+      if (at) { ro.textContent = fmt(at.lat, 'N', 'S') + ', ' + fmt(at.lon, 'E', 'W'); ro.classList.add('on'); } else ro.classList.remove('on');
       if (!pick) { if (hot) { hot = null; hud.classList.remove('on'); } return; }
-      if (!hot || hot !== pick.P) { hot = pick.P; hotT = now; ht.querySelector('.n').textContent = hot.name; ht.querySelector('.d').textContent = hot.role + ' · ' + hot.coords; }
+      if (!hot || hot !== pick.P) { hot = pick.P; hotT = now; ht.querySelector('.n').textContent = hot.name; ht.querySelector('.d').textContent = hot.role; }
       hud.classList.add('on');
       const e = 1 - Math.pow(1 - Math.min(1, (now - hotT) / 160), 3), q = pick.q, half = q.r + 2 + (1 - e) * 10;
       Object.assign(hb.style, { left: (q.x - half) + 'px', top: (q.y - half) + 'px', width: half * 2 + 'px', height: half * 2 + 'px' });
@@ -140,7 +153,7 @@ if (box && host) {
     box.addEventListener('touchend', () => { ty = null; }, { passive: true });
     const tick = (now) => {
       requestAnimationFrame(tick);
-      if (!box.classList.contains('open')) { last = now; vel = 0; if (hot) { hot = null; hud.classList.remove('on'); } return; }
+      if (!box.classList.contains('open')) { last = now; vel = 0; ro.classList.remove('on'); if (hot) { hot = null; hud.classList.remove('on'); } return; }
       const dt = Math.min(.1, (now - last) / 1000); last = now;
       if (!reduce && !hot) ang += dt * (Math.PI * 2 / 48);   // one turn every 48 seconds (holds still while a pin is being read)
       ang += vel * dt; vel *= Math.exp(-dt * (hot ? 9 : 2.2));    // the scroll's spin, easing off over a second or two
