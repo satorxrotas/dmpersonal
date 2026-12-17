@@ -130,7 +130,7 @@
     .studio { right: calc(1.1 * var(--u)); top: calc(11.2 * var(--u)); }
     .reel, .studio, .stage > .about { color: #fff; }   /* stand clear of the red name and the bust */
     html.light .reel, html.light .studio, html.light .stage > .about { color: #000; }
-    .about  { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u)); }
+    .about  { left: calc(1.1 * var(--u)); bottom: calc(1.4 * var(--u) + var(--btn) * .36); }   /* BIO's capitals centred on the WORK/PLAY switch */
     .stage { --btn: calc(1.3 * var(--u)); }
     .tg-arrow { display: inline-block; width: 1.1em; height: .7em; vertical-align: .05em; margin: 0 .1em; }   /* drawn: the font has no arrow glyph */
     .tagline {
@@ -272,7 +272,7 @@
     .theme-btn { background: none; border: 0; padding: 0; cursor: pointer; line-height: 0; display: grid; place-items: center; }
     .stage > .theme-btn {
       --sz: calc(var(--btn) * .92);   /* same box as the social icons, so centres line up */
-      position: absolute; z-index: 3; bottom: calc(1.6 * var(--u));
+      position: absolute; z-index: 3; bottom: calc(1.4 * var(--u) + var(--btn) * .39);   /* centred on the switch too */
       right: calc(1.1 * var(--u)); width: var(--sz); height: var(--sz);   /* bottom-right, on its own */
     }
     /* WORK ⟷ PLAY switch: centred on the bottom line */
@@ -509,7 +509,8 @@
       .bust { position: absolute; inset: -14px -14px calc(-1 * max(22px, env(safe-area-inset-bottom))); margin: 0; z-index: 2; pointer-events: auto; touch-action: none; }
       .studio { grid-area: camp; justify-self: end; margin-top: clamp(10px, 2vh, 20px); }
       .about  { grid-area: about; justify-self: start; }
-      .stage > .theme-btn { position: static; grid-area: theme; justify-self: end; margin-bottom: .25em; }
+      .stage > .theme-btn { position: relative; top: -1px; grid-area: theme; justify-self: end; align-self: center; }
+      .stage > .about { position: relative; top: .05em; align-self: center; } .wp { align-self: center; }
       .wp { position: static; grid-area: wp; transform: none; gap: 8px; font-size: 12px; }
       .ed-social { gap: 16px; }
       .about-body { font-size: clamp(10px, 2.9vw, 13px); }
