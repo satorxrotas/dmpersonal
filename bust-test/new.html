@@ -900,6 +900,7 @@
         const f = frame.querySelector('iframe');
         if (!f || e.source !== f.contentWindow || !e.data) return;
         if (e.data.type === 'drg-embed-close') close();
+        if (e.data.type === 'drg-embed-tick' && window.__dmUiSfx) window.__dmUiSfx();   // the campaign index stepped to another project
         if (e.data.type === 'drg-embed-project') {
           setTimeout(() => { const x = box.querySelector('.close svg').getBoundingClientRect(); if (f && x.height) f.contentWindow.postMessage({ type: 'drg-embed-row', y: x.top + x.height / 2 - f.getBoundingClientRect().top }, '*'); }, 50);   // show / hide ← CAMPAIGNS; in the side quest both buttons wear the game's style
           box.classList.toggle('in-project', !!e.data.open);
@@ -917,7 +918,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=16';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=17';
       const link = document.querySelector('.studio');
       // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
       const openStudio = (project, from = link) => {
