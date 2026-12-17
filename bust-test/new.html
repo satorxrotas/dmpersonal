@@ -231,6 +231,12 @@
     .ed-clients li { position: absolute; left: calc(50% + var(--x)); top: calc(2.2em + var(--y)); transform: translateX(-50%); font-size: .92em; white-space: nowrap;
       /* a sine wave travelling along the arc: same motion, phase-shifted per name */
       animation: ed-wave 2.8s cubic-bezier(.37, 0, .63, 1) infinite alternate; animation-delay: calc(var(--i) * -.4s - 2.8s); }
+    /* each client opens its DRGNFLEYE project in the CAMPAIGNS window, over About */
+    .ed-client { all: unset; cursor: pointer; transition: color .2s; }
+    .ed-clients li:hover, .ed-clients li:focus-within { animation-play-state: paused; }   /* holds still under the cursor, easy to click */
+    .ed-client:hover, .ed-client:focus-visible { color: var(--red); }
+    .ed-client:focus-visible { outline: 1px solid currentColor; outline-offset: 3px; }
+    .lightbox.over-about { z-index: 30; }   /* opened from About: sits on top, and closing it shows About again */
     @keyframes ed-wave { from { translate: 0 -.55em; } to { translate: 0 .55em; } }
     @media (prefers-reduced-motion: reduce) { .ed-clients li { animation: none; } }
     .ed-clients li:nth-child(1) { --i: 0; --x: -40%; --y: 3.3em; }
@@ -695,7 +701,7 @@
         </div>
         <div class="ed-clients">
           <h3>Selected Clients</h3>
-          <ul><li>TikTok</li><li>Warner</li><li>Airbnb</li><li>Disney</li><li>Nike</li><li>DreamWorks</li><li>Red Bull</li></ul>
+          <ul><li><button type="button" class="ed-client" data-p="5">TikTok</button></li><li><button type="button" class="ed-client" data-p="13">Warner</button></li><li><button type="button" class="ed-client" data-p="9">Airbnb</button></li><li><button type="button" class="ed-client" data-p="12">Disney</button></li><li><button type="button" class="ed-client" data-p="6">Nike</button></li><li><button type="button" class="ed-client" data-p="16">DreamWorks</button></li><li><button type="button" class="ed-client" data-p="14">Red Bull</button></li></ul>
         </div>
       </div>
     </article>
@@ -831,8 +837,9 @@
         if (!box.classList.contains('open')) return;
         if (trigger) originFrom(trigger);
         box.classList.remove('open');
-        document.body.classList.remove('lb-open');
+        if (!document.querySelector('.about-lb.open')) document.body.classList.remove('lb-open');   // About still open underneath: keep the bust paused
         document.body.style.overflow = '';
+        setTimeout(() => { if (!box.classList.contains('open')) box.classList.remove('over-about'); }, 500);
         frame.querySelectorAll('video').forEach(v => v.pause());
         // embedded pages are unloaded once the lightbox has faded, so they stop running
         setTimeout(() => { if (!box.classList.contains('open')) frame.querySelectorAll('iframe').forEach(f => f.remove()); }, 500);
@@ -840,7 +847,7 @@
       }
       closeBtn.addEventListener('click', close);
       box.addEventListener('click', (e) => { if (!frame.contains(e.target)) close(); });
-      addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+      addEventListener('keydown', (e) => { if (e.key === 'Escape' && box.classList.contains('open')) { close(); e.stopImmediatePropagation(); } });   // only the top layer
       // an embedded page (DRGNFLEYE) can ask to be closed
       addEventListener('message', (e) => {
         const f = frame.querySelector('iframe');
@@ -865,7 +872,7 @@
       const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=8';
       const link = document.querySelector('.studio');
       // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
-      const openStudio = (project) => {
+      const openStudio = (project, from = link) => {
         const wrap = document.createDocumentFragment();
         const f = document.createElement('iframe');
         f.title = project == null ? 'DRGNFLEYE — project index' : 'DRGNFLEYE — project';
@@ -876,10 +883,16 @@
         spin.className = 'site-loading lockup';
         spin.innerHTML = wink3D(WINK_SVG);
         wrap.append(f, spin);
-        Lightbox.open(link, wrap, 16 / 9, 'DRGNFLEYE campaigns', 'site');
+        Lightbox.open(from, wrap, 16 / 9, 'DRGNFLEYE campaigns', 'site');
       };
       link.addEventListener('click', (e) => { e.preventDefault(); openStudio(); });
       window.openCampaign = (p) => { document.documentElement.classList.add('cta-done'); openStudio(p); };
+      // About → Selected Clients: the project opens over About; closing it lands back on About
+      document.querySelectorAll('.ed-client').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelector('.lightbox').classList.add('over-about');
+        openStudio(+b.dataset.p, b);
+      }));
     })();
 
     // theme square cycles: black → white → gold → black (remembered for next visit)
