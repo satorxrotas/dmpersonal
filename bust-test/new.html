@@ -2746,6 +2746,7 @@
         if (now >= until) {
           if (phase === 'quiet') {
             phase = 'burst'; start = now; dur = shortNext ? 450 + R() * 450 : 800 + R() * 1500; until = now + dur; peak = .7 + R() * .3;
+            if (window.__dmGlitchSfx) window.__dmGlitchSfx();   // one random glitch sound per burst
             instant = firstHard = shortNext; shortNext = false; nextRoll = 0;
             pickAnchors();
           } else {
@@ -3029,5 +3030,32 @@
   })();
   </script>
   <script type="module" src="about/globe.js"></script>
+  <script>
+  /* GLITCH SOUNDS: one of three clips, picked at random (never the same twice running), at the start of each glitch burst.
+     Browsers only allow sound after the visitor has clicked / tapped / pressed a key, so the first glitches may be silent. */
+  (function () {
+    const FILES = ['sfx/glitch-01.mp3', 'sfx/glitch-02.mp3', 'sfx/glitch-03.mp3'], VOL = .45;
+    const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
+    let ac = null, gain = null, bufs = [], last = -1, loading = false;
+    const load = () => {
+      if (loading) return; loading = true;
+      FILES.forEach((u, i) => fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(buf => { bufs[i] = buf; }).catch(() => {}));
+    };
+    const unlock = () => {
+      try {
+        if (!ac) { ac = new AC(); gain = ac.createGain(); gain.gain.value = VOL; gain.connect(ac.destination); load(); }
+        if (ac.state === 'suspended') ac.resume();
+      } catch (e) {}
+    };
+    ['pointerdown', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, { passive: true, capture: true }));
+    window.__dmGlitchSfx = () => {
+      if (!ac || ac.state !== 'running' || document.hidden) return;
+      const ready = bufs.map((b, i) => b ? i : -1).filter(i => i >= 0 && i !== last);
+      if (!ready.length) return;
+      const i = ready[Math.floor(Math.random() * ready.length)]; last = i;
+      const src = ac.createBufferSource(); src.buffer = bufs[i]; src.connect(gain); src.start();
+    };
+  })();
+  </script>
 </body>
 </html>
