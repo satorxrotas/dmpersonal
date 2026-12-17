@@ -232,13 +232,28 @@
     .ed-text p { margin: 0 0 1.1em; text-align: left; hyphens: manual; }
     /* the globe: centred in the space between the title and the bio */
     .ed-globe {
-      --room: calc(max(43vh, calc(var(--head) + 6vh)) - var(--head) - 9vh);   /* title bottom → top of the drop-cap F */
-      --gs: clamp(120px, min(28vh, 21vw, var(--room)), 380px);
+      --pad: max(43vh, calc(var(--head) + 6vh));   /* where the bio text starts */
+      --gs: calc(clamp(120px, min(28vh, 21vw, calc(var(--pad) - var(--head) - 9vh)), 380px) * .85);
       position: absolute; left: 50%; width: var(--gs); height: var(--gs); margin-left: calc(var(--gs) / -2);
-      top: calc(var(--head) + 2vh + (var(--room) - var(--gs)) / 2);
+      top: calc(var(--head) + (var(--pad) - var(--head) - 5vh - var(--gs)) / 2);   /* centred between the title and the drop-cap F: equal air above and below */
       pointer-events: none; opacity: 0; transition: opacity 1.2s ease .3s;
     }
     .ed-globe.on { opacity: 1; }
+    /* HUD callout on a globe pin: same look as the site's hover HUD */
+    .globe-hud { position: fixed; inset: 0; z-index: 2147483000; pointer-events: none; opacity: 0; transition: opacity .12s steps(2); }
+    .globe-hud.on { opacity: 1; }
+    .globe-hud .hb { position: fixed; }
+    .globe-hud .hb i { position: absolute; width: 6px; height: 6px; border: 1.5px solid #fff; filter: drop-shadow(0 0 1px rgba(0,0,0,.6)); }
+    .globe-hud .hb i:nth-child(1) { left: 0; top: 0; border-right: 0; border-bottom: 0; }
+    .globe-hud .hb i:nth-child(2) { right: 0; top: 0; border-left: 0; border-bottom: 0; }
+    .globe-hud .hb i:nth-child(3) { left: 0; bottom: 0; border-right: 0; border-top: 0; }
+    .globe-hud .hb i:nth-child(4) { right: 0; bottom: 0; border-left: 0; border-top: 0; }
+    .globe-hud svg { position: fixed; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .globe-hud line { stroke: #fff; stroke-width: 1; opacity: .55; }
+    .globe-hud .ht { position: fixed; color: #fff; white-space: nowrap; font: 700 12px/1.25 ui-monospace, "SF Mono", Menlo, Consolas, monospace; letter-spacing: .04em; text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+    .globe-hud .ht .n { display: block; }
+    .globe-hud .ht .d { display: block; font-weight: 500; font-size: 9.5px; letter-spacing: .06em; opacity: .9; margin-top: 2px; }
+    .globe-hud.r .ht { text-align: right; }
     .ed-globe canvas { display: block; width: 100% !important; height: 100% !important; }
     .ed-text p + p { text-indent: 3.2em; }
     .ed-text a { color: inherit; text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: .06em; }
@@ -291,7 +306,7 @@
       }
       .ed-page { position: absolute; left: 50%; width: 80%; margin: 0 0 0 -40%; padding: 0; bottom: max(14px, 2.2svh); }   /* text anchored to the bottom, over the jacket */
       .ed-text p { margin-bottom: .75em; }
-      .ed-globe { --gs: min(30vw, 15svh); top: auto; bottom: calc(100% + 1.2svh); }   /* phones: just above the text */
+      .ed-globe { --gs: calc(min(30vw, 15svh) * .85); top: auto; bottom: calc(100% + 1.6svh); }   /* phones: just above the text */
       .ed-text { text-shadow: 0 1px 10px rgba(0,0,0,.55), 0 0 2px rgba(0,0,0,.35); }   /* stays readable over the cap portrait's hand */
       .ed-clients { height: 6.4em; margin-top: 1.9em; }
     }

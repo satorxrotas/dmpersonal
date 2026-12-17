@@ -60,17 +60,64 @@ if (box && host) {
     const dotMat = mat(4.6, 0xfff6ea);
     globe.add(new THREE.Points(g, dotMat));
 
-    // yellow stars: Los Angeles, Paris
-    const st = document.createElement('canvas'); st.width = st.height = 128;
-    const c = st.getContext('2d'), star = (r1, r2) => { c.beginPath(); for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? r2 : r1; c.lineTo(64 + r * Math.cos(a), 64 + r * Math.sin(a)); } c.closePath(); };
-    const glow = c.createRadialGradient(64, 64, 0, 64, 64, 64); glow.addColorStop(0, 'rgba(255,214,64,.55)'); glow.addColorStop(1, 'rgba(255,214,64,0)');
-    c.fillStyle = glow; c.fillRect(0, 0, 128, 128);
-    c.shadowColor = 'rgba(255,200,40,.9)'; c.shadowBlur = 10; star(44, 18); c.fillStyle = '#ffd23f'; c.fill();
-    const tex = new THREE.CanvasTexture(st); tex.colorSpace = THREE.SRGBColorSpace;
-    const sp = new Float32Array([...ll(-118.24, 34.05, 1.012).toArray(), ...ll(2.35, 48.86, 1.012).toArray()]);
+    // location pins (yellow, glowing): the tip sits on the city. The sprite's tip is its centre, the pin rises above it.
+    const PLACES = [
+      { name: 'LOS ANGELES, USA', role: 'BASED', lat: 34.0522, lon: -118.2437 },
+      { name: 'PARIS, FRANCE',    role: 'RAISED', lat: 48.8566, lon: 2.3522 },
+      { name: 'LOMÉ, TOGO',       role: 'BORN',  lat: 6.1375,  lon: 1.2125 },
+    ];
+    const fmt = (v, p, n) => Math.abs(v).toFixed(4) + '° ' + (v >= 0 ? p : n);
+    PLACES.forEach(P => { P.v = ll(P.lon, P.lat, 1.008); P.coords = fmt(P.lat, 'N', 'S') + ', ' + fmt(P.lon, 'E', 'W'); });
+    const pc = document.createElement('canvas'); pc.width = pc.height = 128;
+    const c = pc.getContext('2d');
+    const glow = c.createRadialGradient(64, 40, 0, 64, 40, 40); glow.addColorStop(0, 'rgba(255,210,63,.45)'); glow.addColorStop(1, 'rgba(255,210,63,0)');
+    c.fillStyle = glow; c.fillRect(0, 0, 128, 70);
+    c.shadowColor = 'rgba(255,190,30,.9)'; c.shadowBlur = 8;
+    c.beginPath(); c.moveTo(64, 63);                       // tip, at the sprite's centre
+    c.bezierCurveTo(56, 52, 46, 42, 46, 31); c.arc(64, 31, 18, Math.PI, 0); c.bezierCurveTo(82, 42, 72, 52, 64, 63);
+    c.fillStyle = '#ffd23f'; c.fill(); c.shadowBlur = 0;
+    c.globalCompositeOperation = 'destination-out'; c.beginPath(); c.arc(64, 31, 7, 0, Math.PI * 2); c.fill();   // the hole
+    const tex = new THREE.CanvasTexture(pc); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false;
+    const sp = new Float32Array(PLACES.flatMap(P => P.v.toArray()));
     const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-    const starMat = mat(30, 0xffd23f, tex); starMat.blending = THREE.NormalBlending;
+    const starMat = mat(34, 0xffd23f, tex); starMat.blending = THREE.NormalBlending;
     globe.add(new THREE.Points(sg, starMat));
+
+    // HUD callout on a pin: city + coordinates (hover with a mouse, tap on touch screens)
+    const hud = document.createElement('div'); hud.className = 'globe-hud'; hud.setAttribute('aria-hidden', 'true');
+    hud.innerHTML = '<div class="hb"><i></i><i></i><i></i><i></i></div><svg><line/></svg><div class="ht"><span class="n"></span><span class="d"></span></div>';
+    document.body.appendChild(hud);
+    const hb = hud.querySelector('.hb'), ln = hud.querySelector('line'), ht = hud.querySelector('.ht');
+    const M = { x: -1e4, y: -1e4 }; let tapUntil = 0, hot = null, hotT = 0;
+    addEventListener('pointermove', e => { if (e.pointerType !== 'touch') { M.x = e.clientX; M.y = e.clientY; } }, { passive: true });
+    box.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { M.x = e.clientX; M.y = e.clientY; tapUntil = performance.now() + 2600; } }, { passive: true });
+    const wp = new THREE.Vector3(), nv = new THREE.Vector3();
+    const pinScreen = (P, rect) => {   // where the pin's head is on screen, and whether it faces us
+      wp.copy(P.v).applyMatrix4(globe.matrixWorld);
+      nv.copy(wp).normalize(); const facing = nv.dot(new THREE.Vector3().copy(cam.position).normalize());
+      wp.project(cam);
+      const x = rect.left + (wp.x + 1) / 2 * rect.width, y = rect.top + (1 - wp.y) / 2 * rect.height;
+      const s = starMat.uniforms.uSize.value * Math.min(1, .7 + .3 * Math.max(0, facing));   // css px of the sprite
+      return { x, y: y - s * .26, r: s * .2 + 6, facing };
+    };
+    const hudFrame = (now) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      const touchOff = M.x > -1e3 && tapUntil && now > tapUntil;
+      let pick = null, best = 1e9;
+      if (!touchOff) PLACES.forEach(P => { const q = pinScreen(P, rect); if (q.facing < .25) return;
+        const d = Math.hypot(M.x - q.x, M.y - q.y); if (d < q.r && d < best) { best = d; pick = { P, q }; } });
+      if (!pick) { if (hot) { hot = null; hud.classList.remove('on'); } return; }
+      if (!hot || hot !== pick.P) { hot = pick.P; hotT = now; ht.querySelector('.n').textContent = hot.name; ht.querySelector('.d').textContent = hot.role + ' · ' + hot.coords; }
+      hud.classList.add('on');
+      const e = 1 - Math.pow(1 - Math.min(1, (now - hotT) / 160), 3), q = pick.q, half = q.r + 2 + (1 - e) * 10;
+      Object.assign(hb.style, { left: (q.x - half) + 'px', top: (q.y - half) + 'px', width: half * 2 + 'px', height: half * 2 + 'px' });
+      const right = q.x < innerWidth - 230, ax = right ? q.x + half : q.x - half, ay = q.y, L = 26 * e;   // leader straight out to the side
+      const lx = ax + (right ? L : -L), ly = ay;
+      ln.setAttribute('x1', ax); ln.setAttribute('y1', ay); ln.setAttribute('x2', lx); ln.setAttribute('y2', ly);
+      hud.classList.toggle('r', !right);
+      ht.style.left = (right ? lx + 6 : lx - 6 - ht.offsetWidth) + 'px'; ht.style.top = (ly - ht.offsetHeight / 2) + 'px';
+      ht.style.opacity = Math.min(1, (now - hotT) / 100);
+    };
 
     const size = () => {
       const w = host.clientWidth, h = host.clientHeight; if (!w || !h) return;
@@ -78,12 +125,12 @@ if (box && host) {
       renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
       cam.aspect = w / h; cam.updateProjectionMatrix();
       const k = w / 300;   // dot / star sizes follow the globe's size
-      dotMat.uniforms.uSize.value = Math.max(3, 4.6 * k); starMat.uniforms.uSize.value = Math.max(18, 30 * k);
+      dotMat.uniforms.uSize.value = Math.max(3, 4.6 * k); starMat.uniforms.uSize.value = Math.max(24, 36 * k);
       dotMat.uniforms.uDpr.value = starMat.uniforms.uDpr.value = dpr;
     };
     new ResizeObserver(size).observe(host); size();
 
-    let last = performance.now(), ang = -0.8, vel = 0;   // starts with the Atlantic in front: LA and Paris both on show
+    let last = performance.now(), ang = -1.0, vel = 0;   // starts with the Atlantic in front: LA and Paris both on show
     // scrolling (wheel / trackpad, or a swipe on phones) spins the globe; it coasts to a stop, then keeps its slow turn
     const kick = (dy) => { vel = Math.max(-9, Math.min(9, vel + dy * .0045)); };
     box.addEventListener('wheel', (e) => { if (box.classList.contains('open')) kick(e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY); }, { passive: true });
@@ -93,13 +140,14 @@ if (box && host) {
     box.addEventListener('touchend', () => { ty = null; }, { passive: true });
     const tick = (now) => {
       requestAnimationFrame(tick);
-      if (!box.classList.contains('open')) { last = now; vel = 0; return; }
+      if (!box.classList.contains('open')) { last = now; vel = 0; if (hot) { hot = null; hud.classList.remove('on'); } return; }
       const dt = Math.min(.1, (now - last) / 1000); last = now;
-      if (!reduce) ang += dt * (Math.PI * 2 / 48);   // one turn every 48 seconds
-      ang += vel * dt; vel *= Math.exp(-dt * 2.2);    // the scroll's spin, easing off over a second or two
+      if (!reduce && !hot) ang += dt * (Math.PI * 2 / 48);   // one turn every 48 seconds (holds still while a pin is being read)
+      ang += vel * dt; vel *= Math.exp(-dt * (hot ? 9 : 2.2));    // the scroll's spin, easing off over a second or two
       globe.rotation.y = ang;
-      starMat.uniforms.uPulse.value = reduce ? 1 : 1 + .08 * Math.sin(now / 420);
+      starMat.uniforms.uPulse.value = reduce ? 1 : 1 + .06 * Math.sin(now / 420);
       renderer.render(scene, cam);
+      globe.updateMatrixWorld(); hudFrame(now);
     };
     requestAnimationFrame(tick);
     host.classList.add('on');
