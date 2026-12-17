@@ -960,7 +960,7 @@
     // STUDIO WORK → the DRGNFLEYE project index, inside the lightbox
     (() => {
       // bump v= after changing the DRGNFLEYE embed so browsers can't serve an old cached copy
-      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=14';
+      const STUDIO_URL = 'https://satorxrotas.github.io/drgnfleyetest/?embed&view=index&v=15';
       const link = document.querySelector('.studio');
       // project = a DRGNFLEYE project number: opens straight on it (the ring's client logos use this)
       const openStudio = (project, from = link) => {
@@ -996,6 +996,7 @@
       const cur = () => root.classList.contains('gold') ? 'gold' : root.classList.contains('light') ? 'light' : 'dark';
       const sync = () => { const n = ORDER[(ORDER.indexOf(cur()) + 1) % 3]; b.setAttribute('aria-pressed', cur() !== 'dark'); b.setAttribute('aria-label', 'Switch to ' + NAME[n] + ' background'); };
       b.addEventListener('click', () => {
+        if (window.__dmUiSfx) window.__dmUiSfx();
         const n = ORDER[(ORDER.indexOf(cur()) + 1) % 3];
         root.classList.remove('light', 'gold'); if (n !== 'dark') root.classList.add(n);
         try { localStorage.setItem('dm_theme', n); } catch (e) {}
@@ -2350,6 +2351,7 @@
       const wp = document.querySelector('.wp'), sw = wp.querySelector('.wp-sw');
       const set = (play) => {
         if (play === wp.classList.contains('play')) return;
+        if (window.__dmUiSfx) window.__dmUiSfx();
         wp.classList.toggle('play', play); sw.setAttribute('aria-checked', play);
         sw.setAttribute('aria-label', play ? 'Work: show the client campaigns' : 'Play: show the photo and video gallery');
         swapRing(play ? 'photos' : 'brands');
@@ -3093,13 +3095,17 @@
   /* GLITCH SOUNDS: one of three clips, picked at random (never the same twice running), at the start of each glitch burst.
      Browsers only allow sound after the visitor has clicked / tapped / pressed a key, so the first glitches may be silent. */
   (function () {
-    const SETS = { glitch: ['bust-test/sfx/glitch-01.mp3', 'bust-test/sfx/glitch-02.mp3', 'bust-test/sfx/glitch-03.mp3'], ring: ['bust-test/sfx/ring-toggle.mp3'] };
-    const VOL = { glitch: .45, ring: .7 };   // the toggle click is a quieter recording
+    const SETS = { glitch: ['bust-test/sfx/glitch-01.mp3', 'bust-test/sfx/glitch-02.mp3', 'bust-test/sfx/glitch-03.mp3'], ring: ['bust-test/sfx/ring-toggle.mp3'], ui: ['bust-test/sfx/ui-toggle.mp3'] };
+    const VOL = { glitch: .45, ring: .7, ui: .6 };   // the toggle click is a quieter recording
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    let ac = null, out = null, loading = false; const bufs = { glitch: [], ring: [] }, last = { glitch: -1, ring: -1 };
+    let ac = null, out = null, loading = false; const bufs = { glitch: [], ring: [], ui: [] }, last = { glitch: -1, ring: -1, ui: -1 }, want = {};
+    // fetch the files straight away (no sound needed for that), decode them once the first click / tap allows audio
+    const raw = {}; Object.keys(SETS).forEach(k => SETS[k].forEach((u, i) => { raw[k + i] = fetch(u).then(r => r.arrayBuffer()).catch(() => null); }));
     const load = () => {
       if (loading) return; loading = true;
-      Object.keys(SETS).forEach(k => SETS[k].forEach((u, i) => fetch(u).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => ac.decodeAudioData(b, ok, no))).then(buf => { bufs[k][i] = buf; }).catch(() => {})));
+      Object.keys(SETS).forEach(k => SETS[k].forEach((u, i) => raw[k + i].then(b => b && new Promise((ok, no) => ac.decodeAudioData(b.slice(0), ok, no))).then(buf => { if (!buf) return; bufs[k][i] = buf;
+        if (want[k] && performance.now() - want[k] < 500) { want[k] = 0; play(k); }   // asked for while it was still decoding (e.g. the very first click)
+      }).catch(() => {})));
     };
     const unlock = () => {
       try {
@@ -3115,7 +3121,8 @@
     if (btn) btn.addEventListener('click', () => { muted = !muted; try { localStorage.setItem('dm_sfx', muted ? 'off' : 'on'); } catch (e) {} sync(); });
     sync();
     const play = (k) => {   // a random clip from the set (never the same one twice running, when there's a choice)
-      if (muted || !ac || ac.state !== 'running' || document.hidden) return;
+      if (muted || !ac || document.hidden) return;
+      if (ac.state !== 'running' || !bufs[k].some(Boolean)) { want[k] = performance.now(); if (ac.state === 'suspended') ac.resume(); return; }
       let ready = bufs[k].map((b, i) => b ? i : -1).filter(i => i >= 0);
       if (ready.length > 1) ready = ready.filter(i => i !== last[k]);
       if (!ready.length) return;
@@ -3124,7 +3131,8 @@
       src.buffer = bufs[k][i]; src.connect(g); g.connect(out); src.start();
     };
     window.__dmGlitchSfx = () => play('glitch');   // each glitch burst
-    window.__dmRingSfx = () => play('ring');       // the ring carousel: a scroll / drag, or a click on a card
+    window.__dmRingSfx = () => play('ring');
+    window.__dmUiSfx = () => play('ui');           // switches: WORK / PLAY and the colour square       // the ring carousel: a scroll / drag, or a click on a card
   })();
   </script>
 </body>
