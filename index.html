@@ -3112,12 +3112,12 @@
     };
     const unlock = () => {
       try {
-        if (!ac) { ac = new AC(); out = ac.destination; load(); }
+        if (!ac) { ac = new AC(); out = ac.destination; load(); ac.addEventListener('statechange', () => { if (ac.state === 'running' && window.__dmAmbStart) window.__dmAmbStart(); }); }
         if (ac.state === 'suspended') ac.resume().then(() => window.__dmAmbStart && window.__dmAmbStart()); else if (window.__dmAmbStart) window.__dmAmbStart();
         if (ac.state === 'suspended') ac.resume();
       } catch (e) {}
     };
-    ['pointerdown', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, { passive: true, capture: true }));
+    ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend'].forEach(t => addEventListener(t, unlock, { passive: true, capture: true }));
     // on / off button (remembered for next visit)
     let muted = false; try { muted = localStorage.getItem('dm_sfx') === 'off'; } catch (e) {}
     const btn = document.querySelector('.sfx-btn');
@@ -3159,7 +3159,9 @@
     window.__dmRingSfx = () => play('ring');
     window.__dmUiSfx = () => play('ui');
     window.__dmAmbStart = ambStart;
-    if (ac) ambStart();           // switches: WORK / PLAY and the colour square       // the ring carousel: a scroll / drag, or a click on a card
+    // try to start the sound the moment the page opens. Browsers only allow that for sites the visitor already
+    // uses a lot (Chrome) or has allowed (Safari's auto-play setting); otherwise it starts on the first click / tap / key.
+    unlock();           // switches: WORK / PLAY and the colour square       // the ring carousel: a scroll / drag, or a click on a card
   })();
   </script>
 </body>
